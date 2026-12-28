@@ -184,8 +184,12 @@ export const carConfig = {
 
   // ── Teclado (dirección progresiva y rampas) ──────────────────────────────
   keyboard: {
-    /** Ángulo máximo según la velocidad: [km/h, fracción del máximo]. */
-    steerLimit: [[0, 1], [60, 0.8], [120, 0.42], [200, 0.2], [300, 0.11], [360, 0.09]] as [number, number][],
+    /**
+     * Ángulo máximo según la velocidad: [km/h, fracción del máximo].
+     * Calibrado con la física: con la tecla a fondo la rueda llega justo al
+     * agarre máximo (L·a_máx(v)/v² + 0,02 rad), sin pasarse.
+     */
+    steerLimit: [[0, 1], [40, 1], [60, 0.7], [90, 0.38], [120, 0.27], [160, 0.2], [200, 0.17], [250, 0.15], [300, 0.137], [360, 0.13]] as [number, number][],
     /** Velocidad de giro (fracción del límite por segundo) según la velocidad. */
     steerRate: [[0, 3.2], [150, 2.4], [300, 1.8]] as [number, number][],
     /** Retorno al centro (fracción por segundo). */

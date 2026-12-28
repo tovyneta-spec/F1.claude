@@ -657,8 +657,17 @@ export class Vehicle {
       let thr = throttleIn * this.escThrottle;
       if (this.aids.tc && this.gear !== 0) {
         const t = cfg.aids.tc;
-        const kr = Math.max(W[2].contact ? W[2].slipRatio : 0, W[3].contact ? W[3].slipRatio : 0) * Math.sign(this.gear);
-        const target = clamp(1 - (t.gain * (kr - t.targetSlip)) / t.targetSlip, 0, 1);
+        // Elipse de fricción: el deslizamiento longitudinal permitido baja cuando
+        // la rueda ya trabaja lateralmente, para que la trasera conserve agarre.
+        let err = -Infinity;
+        for (let r = 2; r < 4; r++) {
+          const w = W[r];
+          if (!w.contact) continue;
+          const sy = Math.tan(w.slipAngle) / this.tyre.tanAp;
+          const allowed = t.targetSlip * Math.sqrt(Math.max(0.04, 1 - sy * sy));
+          err = Math.max(err, (w.slipRatio * Math.sign(this.gear) - allowed) / t.targetSlip);
+        }
+        const target = err === -Infinity ? 1 : clamp(1 - t.gain * err, 0, 1);
         this.tcFactor = target < this.tcFactor ? approach(this.tcFactor, target, 200, h) : approach(this.tcFactor, target, 25, h);
         thr *= this.tcFactor;
         if (this.tcFactor < 0.97 && throttleIn > 0.05) tcAny = true;

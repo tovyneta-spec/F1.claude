@@ -90,7 +90,7 @@ describe('teclado', () => {
     expect(out.steer).toBeCloseTo(1, 2);
     k.reset();
     for (let i = 0; i < 240; i++) k.update(DT, keys, 300 / 3.6, out);
-    expect(out.steer).toBeLessThanOrEqual(0.12);
+    expect(out.steer).toBeLessThanOrEqual(0.14);
     keys.left = false;
     for (let i = 0; i < 120; i++) k.update(DT, keys, 300 / 3.6, out);
     expect(out.steer).toBe(0);

@@ -1,0 +1,84 @@
+:root {
+  --bg: rgba(12, 14, 20, 0.78);
+  --bg2: rgba(22, 26, 36, 0.86);
+  --line: rgba(255, 255, 255, 0.1);
+  --text: #eef1f6;
+  --dim: #9aa3b2;
+  --accent: #ff3b30;
+  --green: #22c55e;
+  --yellow: #facc15;
+  --purple: #a855f7;
+  --blue: #38bdf8;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--text); }
+canvas { display: block; }
+.mono { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum'; }
+
+/* ── HUD (provisional fase 2) ── */
+.hud { position: fixed; inset: 0; pointer-events: none; }
+.hud-speed { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); width: 360px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px 14px; backdrop-filter: blur(6px); }
+.rpm-lights { display: grid; grid-template-columns: repeat(15, 1fr); gap: 4px; margin-bottom: 10px; }
+.rpm-lights i { height: 8px; border-radius: 2px; background: rgba(255,255,255,0.08); }
+.rpm-lights i.on.g { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.rpm-lights i.on.r { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.rpm-lights i.on.b { background: var(--blue); box-shadow: 0 0 8px var(--blue); }
+.rpm-lights.limit i.on { animation: blink 0.12s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.2; } }
+.speed-row { display: flex; align-items: flex-end; justify-content: space-between; }
+.speed-val { font-size: 54px; font-weight: 800; line-height: 1; letter-spacing: -1px; }
+.speed-unit { font-size: 12px; color: var(--dim); margin-left: 4px; }
+.gear { font-size: 54px; font-weight: 800; line-height: 1; width: 48px; text-align: center; }
+.pedals { display: flex; flex-direction: column; gap: 6px; width: 90px; }
+.bar { height: 7px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; }
+.bar > b { display: block; height: 100%; width: 0; }
+.bar.t > b { background: var(--green); }
+.bar.b > b { background: var(--accent); }
+.rpm-num { font-size: 12px; color: var(--dim); }
+.badges { display: flex; gap: 6px; margin-top: 10px; }
+.badge { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; padding: 3px 7px; border-radius: 5px; background: rgba(255,255,255,0.07); color: var(--dim); }
+.badge.on { color: #0b0d12; background: var(--text); }
+.badge.act { background: var(--yellow); color: #111; }
+.badge.drs.on { background: var(--green); }
+.hud-lap { position: absolute; right: 24px; top: 24px; width: 260px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.hud-lap .row { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin: 3px 0; }
+.hud-lap .big { font-size: 30px; font-weight: 800; color: var(--text); }
+.hud-lap .invalid { color: var(--accent); }
+.sectors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; }
+.sectors div { height: 5px; border-radius: 3px; background: rgba(255,255,255,0.1); }
+.sectors .purple { background: var(--purple); } .sectors .green { background: var(--green); } .sectors .yellow { background: var(--yellow); }
+.hud-help { position: absolute; left: 24px; bottom: 28px; font-size: 12px; color: var(--dim); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; line-height: 1.6; }
+.hud-help b { color: var(--text); }
+.toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); font-size: 22px; font-weight: 800; padding: 10px 22px; border-radius: 10px; background: var(--bg2); opacity: 0; transition: opacity 0.25s; }
+.toast.show { opacity: 1; }
+
+/* ── Telemetría ── */
+.tele { position: fixed; left: 16px; top: 16px; width: 620px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; pointer-events: auto; display: none; }
+.tele.show { display: block; }
+.tele h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); display: flex; justify-content: space-between; align-items: center; }
+.tele canvas { width: 100%; border-radius: 6px; background: rgba(0,0,0,0.35); }
+.tele .grid { display: grid; grid-template-columns: 1fr 160px; gap: 10px; margin-top: 8px; }
+.tele table { width: 100%; font-size: 12px; border-collapse: collapse; }
+.tele td { padding: 2px 4px; border-bottom: 1px solid var(--line); }
+.tele td:first-child { color: var(--dim); }
+.btn { pointer-events: auto; font: inherit; font-size: 12px; font-weight: 600; color: var(--text); background: rgba(255,255,255,0.08); border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+.btn:hover { background: rgba(255,255,255,0.16); }
+.bench { margin-top: 8px; font-size: 12px; }
+.bench table td.ok { color: var(--green); } .bench table td.ko { color: var(--accent); }
+
+/* ── Pausa / ajustes ── */
+.overlay { position: fixed; inset: 0; background: rgba(5, 6, 10, 0.72); display: none; align-items: center; justify-content: center; pointer-events: auto; backdrop-filter: blur(4px); }
+.overlay.show { display: flex; }
+.panel { width: 560px; max-height: 86vh; overflow: auto; background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 22px 26px; }
+.panel h2 { margin: 0 0 4px; font-size: 22px; }
+.panel h4 { margin: 18px 0 8px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); }
+.panel .opt { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.panel .keys { display: flex; gap: 6px; }
+.kbd { min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.1); border: 1px solid var(--line); cursor: pointer; }
+.kbd.wait { background: var(--yellow); color: #111; }
+.switch { width: 40px; height: 22px; border-radius: 11px; background: rgba(255,255,255,0.15); position: relative; cursor: pointer; border: none; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.switch.on { background: var(--green); }
+.switch.on::after { left: 21px; }
+select.btn { appearance: none; }
