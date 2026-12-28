@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { RemoteContact, type Vehicle } from '@v10/physics';
-import { V3, newRemoteSample, type RemoteSample, type PlayerInfo } from '@v10/shared';
-import { ProvisionalCar, type CarVisual } from '../render/provisionalCar';
+import { V3, newRemoteSample, LIVERIES, COMPOUNDS, FLAG_COMPOUND_SHIFT, type RemoteSample, type PlayerInfo } from '@v10/shared';
+import { CarModel, type CarVisual } from '../render/car/carModel';
 import type { NetClient } from './netClient';
 
 interface Remote {
   info: PlayerInfo;
-  view: ProvisionalCar;
+  view: CarModel;
+  /** Recolocaciones vistas y hora local de la última (luz trasera intermitente). */
+  teleports: number;
+  resetAt: number;
   sample: RemoteSample;
   visual: CarVisual & { wheels: { compression: number; contact: boolean; steerAngle: number; spin: number; discTemp: number }[] };
   valid: boolean;
@@ -25,11 +28,11 @@ export class RemoteCars {
 
   add(info: PlayerInfo) {
     if (info.id === this.net.myId || this.remotes.has(info.id)) return;
-    const view = new ProvisionalCar(this.geometry, info.color);
+    const view = new CarModel(this.geometry, LIVERIES[info.slot % LIVERIES.length], { screen: false });
     view.root.visible = false;
     this.scene.add(view.root);
     const wheels = [0, 1, 2, 3].map(() => ({ compression: 0, contact: true, steerAngle: 0, spin: 0, discTemp: 300 }));
-    this.remotes.set(info.id, { info, view, sample: newRemoteSample(), visual: { wheels, drsPos: 0, brake: 0 }, valid: false, renderTime: 0, contact: new RemoteContact() });
+    this.remotes.set(info.id, { info, view, sample: newRemoteSample(), visual: { wheels, drsPos: 0, brake: 0 }, valid: false, renderTime: 0, contact: new RemoteContact(), teleports: 0, resetAt: -Infinity });
   }
 
   remove(id: number) {
@@ -61,10 +64,15 @@ export class RemoteCars {
       });
       r.visual.drsPos = s.drs;
       r.visual.brake = s.brake;
+      r.visual.rpm = s.rpm;
+      r.visual.gear = s.gear;
+      r.visual.compound = COMPOUNDS[(s.flags >> FLAG_COMPOUND_SHIFT) & 3] ?? 'medium';
+      if (buf.teleports !== r.teleports) { r.teleports = buf.teleports; r.resetAt = performance.now(); }
+      r.visual.resetAge = (performance.now() - r.resetAt) / 1000;
       this.tPos.set(s.pos.x, s.pos.y, s.pos.z);
       this.tQuat.set(s.quat.x, s.quat.y, s.quat.z, s.quat.w);
       r.view.root.visible = r.valid;
-      r.view.update(this.tPos, this.tQuat, r.visual);
+      r.view.update(this.tPos, this.tQuat, r.visual, dtMs / 1000);
     }
   }
 

@@ -1,3 +1,4 @@
+import { LIVERIES } from '../liveries';
 /**
  * Protocolo de red.
  * - Mensajes de control en JSON (texto): entrada a la sala, altas/bajas, reloj.
@@ -30,7 +31,8 @@ export type ServerMsg =
   | { t: 'error'; reason: 'full' | 'bad_room' | 'bad_version' };
 
 /** Colores provisionales por puesto (las decoraciones llegan en la fase 4). */
-export const SLOT_COLORS = [0x1f6feb, 0xe5484d, 0x30a46c, 0xf5a524, 0x8e4ec6, 0x12a594, 0xd6409f, 0x6e56cf, 0xf76b15, 0x8d8d8d];
+/** Color de cada puesto: el principal de su decoración (el puesto N lleva la decoración N). */
+export const SLOT_COLORS = LIVERIES.map((l) => l.base);
 
 /** Estado de un coche en un instante (reloj del servidor). */
 export interface CarState {
@@ -58,6 +60,9 @@ export interface CarState {
 export const MSG_STATE = 1;
 /** Bits 0-1 de `flags`: contador de recolocaciones (cambia → el rival salta). */
 export const FLAG_TELEPORT_MASK = 0b11;
+/** Bits 2-3 de `flags`: compuesto del neumático (0 blando, 1 medio, 2 duro). */
+export const FLAG_COMPOUND_SHIFT = 2;
+export const COMPOUNDS = ['soft', 'medium', 'hard'] as const;
 export const STATE_BYTES = 73;
 
 export function newCarState(): CarState {

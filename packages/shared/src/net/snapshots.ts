@@ -13,6 +13,8 @@ export interface RemoteSample {
   throttle: number;
   brake: number;
   drs: number;
+  /** Bits de estado del último mensaje (recolocaciones, compuesto). */
+  flags: number;
   comp: number[];
   disc: number[];
   /** El instante pedido es posterior al último estado recibido. */
@@ -22,7 +24,7 @@ export interface RemoteSample {
 export function newRemoteSample(): RemoteSample {
   return {
     pos: new V3(), quat: new Quat(), vel: new V3(), angVel: new V3(), steer: 0, rpm: 0, gear: 0,
-    throttle: 0, brake: 0, drs: 0, comp: [0, 0, 0, 0], disc: [0, 0, 0, 0], extrapolating: false,
+    throttle: 0, brake: 0, drs: 0, flags: 0, comp: [0, 0, 0, 0], disc: [0, 0, 0, 0], extrapolating: false,
   };
 }
 
@@ -175,6 +177,7 @@ export class SnapshotBuffer {
     out.steer = l(a.steer, b.steer); out.rpm = l(a.rpm, b.rpm);
     out.throttle = l(a.throttle, b.throttle); out.brake = l(a.brake, b.brake); out.drs = l(a.drs, b.drs);
     out.gear = u < 0.5 ? a.gear : b.gear;
+    out.flags = b.flags;
     for (let k = 0; k < 4; k++) { out.comp[k] = l(a.comp[k], b.comp[k]); out.disc[k] = l(a.disc[k], b.disc[k]); }
   }
 
@@ -198,7 +201,7 @@ function fromState(s: CarState, out: RemoteSample): void {
   out.vel.set(s.vx, s.vy, s.vz);
   out.angVel.set(s.wx, s.wy, s.wz);
   out.steer = s.steer; out.rpm = s.rpm; out.gear = s.gear;
-  out.throttle = s.throttle; out.brake = s.brake; out.drs = s.drs;
+  out.throttle = s.throttle; out.brake = s.brake; out.drs = s.drs; out.flags = s.flags;
   for (let k = 0; k < 4; k++) { out.comp[k] = s.comp[k]; out.disc[k] = s.disc[k]; }
 }
 

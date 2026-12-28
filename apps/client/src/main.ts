@@ -7,7 +7,7 @@ import { carConfig } from '../../../config/car.config';
 import { Input } from './core/input';
 import { Environment } from './render/environment';
 import { buildTrackMeshes, RacingLine } from './render/trackMesh';
-import { ProvisionalCar } from './render/provisionalCar';
+import { CarModel, type CarVisual } from './render/car/carModel';
 import { CameraRig, CAMERA_NAMES } from './render/cameras';
 import { Hud } from './ui/hud';
 import { Telemetry } from './ui/telemetry';
@@ -15,7 +15,7 @@ import { PauseMenu, NAME_KEY } from './ui/pause';
 import { NetPanel } from './ui/netPanel';
 import { NetClient } from './net/netClient';
 import { RemoteCars } from './net/remoteCars';
-import { ROOM_CODE_RE } from '@v10/shared';
+import { ROOM_CODE_RE, LIVERIES } from '@v10/shared';
 
 const DT = 1 / 120;
 const app = document.getElementById('app')!;
@@ -33,9 +33,25 @@ const car = new Vehicle(carConfig);
 const grid = track.pointAt(track.meta.gridStart);
 car.reset(grid.pos.x, grid.pos.z, grid.yaw, track);
 car.setTyreTemp(85); // calentadores
-const carView = new ProvisionalCar(car);
+// Decoración: la 1 sin red; en una sala, la del puesto
+let carView = new CarModel(car, LIVERIES[0]);
 env.scene.add(carView.root);
-const carVisual = { wheels: car.wheels, get drsPos() { return car.drsPos; }, get brake() { return car.telemetry.brake; } };
+function setLivery(slot: number) {
+  env.scene.remove(carView.root);
+  carView = new CarModel(car, LIVERIES[slot % LIVERIES.length]);
+  env.scene.add(carView.root);
+}
+let lastReset = -Infinity;
+const carVisual: CarVisual = {
+  wheels: car.wheels,
+  get drsPos() { return car.drsPos; },
+  get brake() { return car.telemetry.brake; },
+  get rpm() { return car.telemetry.rpm; },
+  get gear() { return car.telemetry.gear; },
+  get delta() { return timer.delta(proj.s, simTime); },
+  get compound() { return car.compound; },
+  get resetAge() { return simTime - lastReset; },
+};
 
 // ── Red (fase 3): #/sala/ABCDE entra en una sala ─────────────────────────
 const params = new URLSearchParams(location.search);
@@ -70,6 +86,7 @@ function respawn() {
   const p = track.pointAt(proj.s);
   car.reset(p.pos.x, p.pos.z, p.yaw, track);
   net?.markTeleport();
+  lastReset = simTime;
   keyboard.reset();
   hud.toast('De vuelta a la pista');
 }
@@ -95,7 +112,7 @@ function startTest() { if (net && net.slot >= 0) placeOnGrid(net.slot); go = tru
 const rec = params.get('rec') ? { own: [] as number[][], seen: [] as number[][] } : null;
 
 if (net && remotes) {
-  net.onWelcome = (slot) => { placeOnGrid(slot); hud.toast(`Sala ${net.room} · puesto ${slot + 1}`, 2000); };
+  net.onWelcome = (slot) => { setLivery(slot); placeOnGrid(slot); hud.toast(`Sala ${net.room} · puesto ${slot + 1}`, 2000); };
   net.onJoin = (p) => { remotes.add(p); if (p.id !== net.myId) hud.toast(`${p.name} ha entrado`, 1800); };
   net.onLeave = (p) => { remotes.remove(p.id); hud.toast(`${p.name} ha salido`, 1800); };
 }
@@ -179,7 +196,7 @@ function frame() {
   car.interpolate(pause.visible ? 1 : acc / DT, pos, quat);
   tPos.set(pos.x, pos.y, pos.z);
   tQuat.set(quat.x, quat.y, quat.z, quat.w);
-  carView.update(tPos, tQuat, carVisual);
+  carView.update(tPos, tQuat, carVisual, dt);
   if (remotes && net) {
     remotes.update(dt * 1000);
     if (rec && net.clock.synced) for (const [id, r] of remotes.remotes) if (r.valid) rec.seen.push([r.renderTime, id, r.sample.pos.x, r.sample.pos.y, r.sample.pos.z, r.sample.extrapolating ? 1 : 0, net.clock.now() - (performance.timeOrigin + performance.now())]);
@@ -197,4 +214,4 @@ function frame() {
 requestAnimationFrame(frame);
 
 // Ganchos para pruebas automáticas (capturas): ?auto=1 conduce con un piloto simple.
-(window as unknown as Record<string, unknown>).__v10 = { car, track, input, timer, rig, tele, state, pause, net, remotes, rec, startTest };
+(window as unknown as Record<string, unknown>).__v10 = { car, track, input, timer, rig, tele, state, pause, net, remotes, rec, startTest, get carView() { return carView; }, env };

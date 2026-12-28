@@ -58,17 +58,3 @@ export function curbTexture() {
   }
   return tex(c);
 }
-
-export function wheelTexture() {
-  // Flanco del neumático con banda de compuesto y radios visibles (para ver el giro)
-  const [c, ctx] = canvas(256, 256);
-  ctx.fillStyle = '#151515'; ctx.fillRect(0, 0, 256, 256);
-  ctx.translate(128, 128);
-  ctx.strokeStyle = '#f2c230'; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.arc(0, 0, 112, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = '#2a2a2e'; ctx.beginPath(); ctx.arc(0, 0, 84, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#8a8d93'; ctx.lineWidth = 9;
-  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18); ctx.lineTo(Math.cos(a) * 80, Math.sin(a) * 80); ctx.stroke(); }
-  ctx.fillStyle = '#c9ccd2'; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.fill();
-  return tex(c, false);
-}

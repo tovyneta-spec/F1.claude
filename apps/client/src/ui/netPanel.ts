@@ -26,7 +26,7 @@ export class NetPanel {
       const r = this.remotes.remotes.get(p.id);
       const buf = n.buffers.get(p.id);
       const info = me ? 'tú' : buf && r?.valid ? `datos ${Math.round(buf.meanAge())} ms` : 'sin datos';
-      return `<div class="row"><span><i style="background:${hex(me ? (n.players.get(n.myId)?.color || 0x1f6feb) : p.color)}"></i>${esc(me ? (p.name || 'Tú') : p.name)}</span><span class="mono">${info}</span></div>`;
+      return `<div class="row"><span><i style="background:${hex(p.color)}"></i>${esc(me ? (p.name || 'Tú') : p.name)}</span><span class="mono">${info}</span></div>`;
     }).join('');
     this.root.innerHTML = `
       <div class="row"><span>Sala <b class="mono">${n.room}</b>${status}</span></div>

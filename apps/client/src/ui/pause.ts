@@ -36,7 +36,7 @@ export class PauseMenu {
     this.root.innerHTML = `
       <div class="panel">
         <h2>Pausa</h2>
-        <div style="color:var(--dim);font-size:13px">Pista de pruebas · prueba de red (coche provisional)</div>
+        <div style="color:var(--dim);font-size:13px">Pista de pruebas · prueba de red</div>
         <h4>Online</h4>
         <div class="opt">Tu nombre <input class="btn name" maxlength="20" placeholder="Piloto" value="${(localStorage.getItem(NAME_KEY) ?? '').replace(/"/g, '')}"></div>
         ${this.room

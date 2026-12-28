@@ -17,5 +17,10 @@ export default defineConfig({
     // El WebSocket del juego lo sirve apps/server (puerto 8787)
     proxy: { '/ws': { target: 'ws://localhost:8787', ws: true } },
   },
-  build: { target: 'es2022', sourcemap: true },
+  build: {
+    target: 'es2022',
+    sourcemap: true,
+    // Dos páginas: el juego y el photobooth del coche (validación de la fase 4)
+    rollupOptions: { input: { main: r('index.html'), photobooth: r('photobooth.html') } },
+  },
 });

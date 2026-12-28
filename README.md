@@ -9,8 +9,9 @@ Uso privado. Repositorio de trabajo: `f1.claude`.
 |---|---|---|
 | 1 | Plan técnico ([docs/PLAN.md](docs/PLAN.md)) | Aprobada |
 | 2 | Físicas, pista de pruebas, teclado y telemetría ([docs/FASE2.md](docs/FASE2.md)) | Aprobada |
-| 3 | Prueba mínima de red: dos coches en dos navegadores ([docs/FASE3.md](docs/FASE3.md)) | Pendiente de visto bueno |
-| 4-9 | Coche definitivo, circuito, HUD/sonido, salas online, bots, publicación | — |
+| 3 | Prueba mínima de red: dos coches en dos navegadores ([docs/FASE3.md](docs/FASE3.md)) | Aprobada |
+| 4 | Coche definitivo generado por código, 10 decoraciones ([docs/FASE4.md](docs/FASE4.md)) | Pendiente de visto bueno |
+| 5-9 | Circuito, HUD/sonido, salas online, bots, publicación | — |
 
 ## Requisitos
 
@@ -31,6 +32,14 @@ http://localhost:5173 en Chrome o Safari.
 
 - `?auto=1`: el coche lo conduce un piloto automático (pruebas y capturas).
 - `?auto=1&pace=0.98`: piloto automático más rápido.
+
+Photobooth del coche (fase 4): http://localhost:5173/photobooth.html. Teclas
+1-5 para las vistas, G galería, ←/→ decoración, L nivel de detalle, D DRS,
+S dirección. Capturas automáticas (con la web compilada):
+
+```bash
+node tools/photobooth/photobooth.cjs photobooth-out 2
+```
 
 ### Correr con otra persona (fase 3)
 
@@ -61,7 +70,9 @@ npm test
 
 Incluyen los seis valores de referencia del coche (±10 %), estabilidad numérica,
 una vuelta con piloto automático, una vuelta conduciendo solo con teclas digitales,
-y la red: protocolo, reloj, red simulada, interpolación, choques y servidor real.
+la red (protocolo, reloj, red simulada, interpolación, choques y servidor real) y
+el coche (presupuesto de triángulos, medidas, piezas cerradas sin huecos y nada
+dentro de las ruedas, también con la dirección girada).
 
 Prueba de punta a punta con dos navegadores reales (compila la web, arranca el
 servidor con red simulada de 100 ms y 2 %, y compara lo que ve cada uno):
@@ -99,5 +110,6 @@ apps/client            ← juego en el navegador (Vite + Three.js)
 apps/server            ← servidor de salas (Node + WebSocket)
 tests/                 ← Vitest
 tools/screens          ← capturas automáticas con Playwright
+tools/photobooth       ← capturas del coche (5 vistas y galería)
 tools/e2e              ← prueba de red con dos navegadores
 ```

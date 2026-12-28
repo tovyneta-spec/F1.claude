@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>V10 Club · Photobooth del coche</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: system-ui, sans-serif; }
+      #info { position: fixed; left: 16px; top: 14px; color: #fff; background: rgba(12, 14, 18, 0.72); padding: 10px 14px; border-radius: 10px; font-size: 14px; line-height: 1.45; }
+      #info b { font-weight: 700; }
+      .tag { position: fixed; color: #fff; font: 600 13px system-ui, sans-serif; background: rgba(12, 14, 18, 0.7); padding: 2px 7px; border-radius: 6px; transform: translate(-50%, -50%); white-space: nowrap; }
+      #keys { position: fixed; right: 16px; bottom: 14px; color: #cfd6df; font-size: 12px; background: rgba(12, 14, 18, 0.6); padding: 6px 10px; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="info"></div>
+    <div id="keys">1-5 vistas · G galería · ←/→ decoración · L detalle · D DRS · S dirección · arrastrar: girar</div>
+    <script type="module" src="/src/photobooth.ts"></script>
+  </body>
+</html>

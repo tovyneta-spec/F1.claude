@@ -1,6 +1,6 @@
 import {
-  SnapshotBuffer, decodeState, encodeState, newCarState, FLAG_TELEPORT_MASK,
-  PROTOCOL_VERSION, STATE_RATE_HZ, STATE_BYTES, type PlayerInfo, type ServerMsg, type CarState,
+  SnapshotBuffer, decodeState, encodeState, newCarState, FLAG_TELEPORT_MASK, FLAG_COMPOUND_SHIFT, COMPOUNDS,
+  PROTOCOL_VERSION, STATE_RATE_HZ, STATE_BYTES, SLOT_COLORS, type PlayerInfo, type ServerMsg, type CarState,
 } from '@v10/shared';
 import type { Vehicle } from '@v10/physics';
 import type { WorkerIn, WorkerOut } from './workerProtocol';
@@ -86,7 +86,7 @@ export class NetClient {
       case 'welcome':
         this.status = 'online';
         this.myId = m.id; this.slot = m.slot;
-        this.players.set(m.id, { id: m.id, name: '', color: 0, slot: m.slot });
+        this.players.set(m.id, { id: m.id, name: '', color: SLOT_COLORS[m.slot % SLOT_COLORS.length], slot: m.slot });
         for (const p of m.players) this.players.set(p.id, p);
         this.onWelcome?.(m.slot);
         for (const p of m.players) this.onJoin?.(p);
@@ -123,7 +123,7 @@ export class NetClient {
     s.wx = car.angVel.x; s.wy = car.angVel.y; s.wz = car.angVel.z;
     s.steer = car.telemetry.steer; s.rpm = car.telemetry.rpm; s.gear = car.gear;
     s.throttle = car.telemetry.throttleEff; s.brake = car.telemetry.brake; s.drs = car.drsPos;
-    s.flags = (s.flags & ~FLAG_TELEPORT_MASK) | this.teleports;
+    s.flags = this.teleports | (Math.max(0, COMPOUNDS.indexOf(car.compound)) << FLAG_COMPOUND_SHIFT);
     for (let k = 0; k < 4; k++) { const w = car.wheels[k]; s.comp[k] = w.contact ? w.compression : 0; s.disc[k] = w.discTemp; }
     this.send(encodeState(s, this.txBuf.slice(0)));
   }

@@ -40,7 +40,8 @@ export class CameraRig {
       cam.lookAt(this.lookAt);
       cam.fov = 60 + Math.min(speed, 95) * 0.06;
     } else {
-      const local = this.mode === 'onboard' ? new THREE.Vector3(0, 0.98, -0.15) : new THREE.Vector3(0, 0.6, 0.27);
+      // Onboard: encima de la cámara de TV de la toma de aire. Cockpit: los ojos del piloto.
+      const local = this.mode === 'onboard' ? new THREE.Vector3(0, 0.76, -0.02) : new THREE.Vector3(0, 0.475, 0.46);
       cam.position.copy(local.applyQuaternion(quat).add(pos));
       cam.up.set(0, 1, 0).applyQuaternion(quat);
       this.lookAt.copy(cam.position).addScaledVector(fwd, 10);
