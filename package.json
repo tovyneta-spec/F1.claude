@@ -1,0 +1,18 @@
+{
+  "name": "f1.claude",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "npm run dev -w @v10/client",
+    "build": "npm run build -w @v10/client",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0",
+    "vite": "^5.4.0",
+    "@types/node": "^22.0.0"
+  }
+}
