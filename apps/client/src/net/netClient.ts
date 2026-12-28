@@ -1,18 +1,27 @@
 import {
-  ClockSync, DelayQueue, SnapshotBuffer, decodeState, encodeState, newCarState, parseNetSim,
+  SnapshotBuffer, decodeState, encodeState, newCarState,
   PROTOCOL_VERSION, STATE_RATE_HZ, STATE_BYTES, type PlayerInfo, type ServerMsg, type CarState,
 } from '@v10/shared';
 import type { Vehicle } from '@v10/physics';
+import type { WorkerIn, WorkerOut } from './workerProtocol';
+
+/** Copia del reloj que mantiene el hilo de red: servidor = local + offset. */
+export class ClockMirror {
+  offset = 0;
+  rtt = 0;
+  synced = false;
+  now(): number { return performance.timeOrigin + performance.now() + this.offset; }
+}
 
 export type NetStatus = 'connecting' | 'online' | 'closed' | 'error';
 
 /**
- * Cliente de red: entra en una sala, sincroniza el reloj con el servidor, envía
- * el estado del coche propio a 30 Hz y guarda los estados de los rivales en un
- * búfer de interpolación por coche.
+ * Cliente de red: entra en una sala, envía el estado del coche propio a 30 Hz y
+ * guarda los estados de los rivales en un búfer por coche. El socket y el reloj
+ * viven en un hilo de red aparte (net.worker.ts).
  */
 export class NetClient {
-  readonly clock = new ClockSync(() => performance.timeOrigin + performance.now());
+  readonly clock = new ClockMirror();
   status: NetStatus = 'connecting';
   error = '';
   myId = 0;
@@ -22,67 +31,57 @@ export class NetClient {
   onWelcome: ((slot: number) => void) | null = null;
   onJoin: ((p: PlayerInfo) => void) | null = null;
   onLeave: ((p: PlayerInfo) => void) | null = null;
+  /** Retraso medio entre la llegada de un mensaje y su proceso en el hilo principal (ms). */
+  handleLagMs = 0;
   /** Bytes enviados y recibidos (para el HUD de red). */
   bytesOut = 0;
   bytesIn = 0;
 
-  private ws: WebSocket;
-  private readonly outq: DelayQueue<string | ArrayBuffer>;
-  private readonly inq: DelayQueue<MessageEvent>;
+  private readonly worker: Worker;
   private readonly state: CarState = newCarState();
   private readonly rx: CarState = newCarState();
   private readonly txBuf = new ArrayBuffer(STATE_BYTES);
   private lastSend = -Infinity;
-  private pingTimer: ReturnType<typeof setTimeout> | null = null;
-  private pings = 0;
 
-  constructor(readonly room: string, name: string, netsimSpec?: string | null) {
-    const netsim = parseNetSim(netsimSpec);
+  constructor(readonly room: string, private name: string, netsimSpec?: string | null) {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    this.ws = new WebSocket(`${proto}://${location.host}/ws`);
-    this.ws.binaryType = 'arraybuffer';
-    this.outq = new DelayQueue(netsim, (m) => { if (this.ws.readyState === WebSocket.OPEN) this.ws.send(m); });
-    this.inq = new DelayQueue(netsim, (e) => this.handle(e));
-    this.ws.onopen = () => {
-      this.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, room, name }));
-      this.ping();
-    };
-    this.ws.onmessage = (e) => this.inq.push(e);
-    this.ws.onclose = () => { if (this.status !== 'error') this.status = 'closed'; this.stop(); };
-    this.ws.onerror = () => { this.status = 'error'; this.error = 'No se puede conectar con el servidor'; };
+    this.worker = new Worker(new URL('./net.worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = (ev: MessageEvent<WorkerOut>) => this.fromWorker(ev.data);
+    this.post({ type: 'connect', url: `${proto}://${location.host}/ws`, netsim: netsimSpec ?? null });
   }
+
+  private post(m: WorkerIn, transfer: Transferable[] = []) { this.worker.postMessage(m, transfer); }
 
   private send(m: string | ArrayBuffer) {
     this.bytesOut += typeof m === 'string' ? m.length : m.byteLength;
-    this.outq.push(m);
+    this.post({ type: 'send', data: m }, typeof m === 'string' ? [] : [m]);
   }
 
-  private ping() {
-    this.send(JSON.stringify({ t: 'ping', c: performance.timeOrigin + performance.now() }));
-    this.pings++;
-    // Ráfaga inicial para sincronizar rápido, luego una vez por segundo
-    this.pingTimer = setTimeout(() => this.ping(), this.pings < 8 ? 100 : 1000);
+  private fromWorker(m: WorkerOut) {
+    switch (m.type) {
+      case 'open': this.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, room: this.room, name: this.name })); break;
+      case 'close': if (this.status !== 'error') this.status = 'closed'; break;
+      case 'error': this.status = 'error'; this.error = 'No se puede conectar con el servidor'; break;
+      case 'clock': this.clock.offset = m.offset; this.clock.rtt = m.rtt; this.clock.synced = m.synced; break;
+      case 'msg': this.handle(m.data, m.at); break;
+      case 'state': this.handle(m.data, m.at); break;
+    }
   }
 
-  private stop() {
-    if (this.pingTimer) clearTimeout(this.pingTimer);
-    this.pingTimer = null;
-  }
-
-  private handle(e: MessageEvent) {
-    if (e.data instanceof ArrayBuffer) {
-      this.bytesIn += e.data.byteLength;
-      const s = decodeState(e.data, this.rx);
+  private handle(data: string | ArrayBuffer, at: number) {
+    this.handleLagMs += (performance.timeOrigin + performance.now() - at - this.handleLagMs) * 0.05;
+    if (data instanceof ArrayBuffer) {
+      this.bytesIn += data.byteLength;
+      const s = decodeState(data, this.rx);
       if (!s || s.id === this.myId) return;
       let b = this.buffers.get(s.id);
       if (!b) { b = new SnapshotBuffer(); this.buffers.set(s.id, b); }
-      b.push(s, this.clock.now());
+      b.push(s, at + this.clock.offset);
       return;
     }
-    this.bytesIn += (e.data as string).length;
-    const m = JSON.parse(e.data as string) as ServerMsg;
+    this.bytesIn += data.length;
+    const m = JSON.parse(data) as ServerMsg;
     switch (m.t) {
-      case 'pong': this.clock.onPong(m.c, m.s); break;
       case 'welcome':
         this.status = 'online';
         this.myId = m.id; this.slot = m.slot;
@@ -101,7 +100,7 @@ export class NetClient {
       case 'error':
         this.status = 'error';
         this.error = { full: 'La sala está llena (8 jugadores)', bad_room: 'Código de sala no válido', bad_version: 'Versión distinta: recarga la página' }[m.reason];
-        this.ws.close();
+        this.post({ type: 'close' });
         break;
     }
   }
@@ -124,5 +123,5 @@ export class NetClient {
     this.send(encodeState(s, this.txBuf.slice(0)));
   }
 
-  close() { this.stop(); this.ws.close(); }
+  close() { this.post({ type: 'close' }); }
 }

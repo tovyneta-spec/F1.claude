@@ -13,8 +13,9 @@ export class ClockSync {
 
   constructor(private localNow: () => number, private keep = 12) {}
 
-  onPong(clientSent: number, serverTime: number): void {
-    const now = this.localNow();
+  /** `receivedAt`: hora local de llegada del pong (si se conoce mejor que «ahora»). */
+  onPong(clientSent: number, serverTime: number, receivedAt?: number): void {
+    const now = receivedAt ?? this.localNow();
     const rtt = now - clientSent;
     if (rtt < 0) return;
     this.samples.push({ offset: serverTime - (clientSent + now) / 2, rtt });

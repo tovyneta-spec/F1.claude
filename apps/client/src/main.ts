@@ -135,7 +135,8 @@ const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion();
 
 function frame(now: number) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  // Tras un tirón, la física se pone al día hasta 250 ms (en online el tiempo no se para)
+  const dt = Math.min(params.get('fast') ? 5 : 0.25, (now - last) / 1000);
   last = now;
   if (input.consume('pause')) pause.toggle();
   if (input.consume('telemetry')) tele.toggle();
@@ -152,7 +153,7 @@ function frame(now: number) {
 
   if (!pause.visible) {
     acc += dt;
-    const maxSteps = params.get('fast') ? 600 : 12;
+    const maxSteps = params.get('fast') ? 600 : 30;
     const n = Math.min(maxSteps, Math.floor(acc / DT));
     // Hora (servidor) de cada paso: los pasos de este fotograma acaban "ahora" menos lo que sobra
     const serverNow = net ? net.clock.now() : performance.timeOrigin + now;
