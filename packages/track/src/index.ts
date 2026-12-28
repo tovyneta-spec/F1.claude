@@ -4,3 +4,6 @@ export * from './testTrack';
 export * from './speedProfile';
 export * from './timing';
 export * from './autopilot';
+export * from './racingLine';
+export * from './pathLayout';
+export * from './circuit';

@@ -38,10 +38,15 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshSt
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
-env.followShadow(new THREE.Vector3(0, 0, 0));
-env.sun.shadow.camera.left = -6; env.sun.shadow.camera.right = 6; env.sun.shadow.camera.top = 6; env.sun.shadow.camera.bottom = -6;
-env.sun.shadow.camera.updateProjectionMatrix();
-env.sun.shadow.mapSize.set(4096, 4096);
+// Sol de estudio propio (el juego usa sombras en cascada; aquí basta un foco fijo)
+const sun = new THREE.DirectionalLight(0xffc48a, 3.2);
+sun.position.set(0.34, 0.087, -0.936).multiplyScalar(200);
+sun.castShadow = true;
+sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -6;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 400;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+sun.shadow.mapSize.set(4096, 4096);
+scene.add(sun, sun.target);
 
 // Estado estático de las ruedas (suspensión en su sitio)
 function staticVisual(): CarVisual {

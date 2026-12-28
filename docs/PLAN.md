@@ -215,6 +215,8 @@ pregunta 2.
 
 ### 4.2 Trazado propuesto (ficticio, ≈ 5,1 km, 15 curvas, sentido horario)
 
+> **Sustituido en la fase 5** por el plano «Sierra 125» (18 curvas): ver [FASE5.md](FASE5.md).
+
 | # | Curva | Tipo | ~km/h |
 |---|---|---|---|
 | — | Recta de meta, 950 m, **DRS 1** | — | 335 |

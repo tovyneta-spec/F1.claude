@@ -10,8 +10,9 @@ Uso privado. Repositorio de trabajo: `f1.claude`.
 | 1 | Plan técnico ([docs/PLAN.md](docs/PLAN.md)) | Aprobada |
 | 2 | Físicas, pista de pruebas, teclado y telemetría ([docs/FASE2.md](docs/FASE2.md)) | Aprobada |
 | 3 | Prueba mínima de red: dos coches en dos navegadores ([docs/FASE3.md](docs/FASE3.md)) | Aprobada |
-| 4 | Coche definitivo generado por código, 10 decoraciones ([docs/FASE4.md](docs/FASE4.md)) | Pendiente de visto bueno |
-| 5-9 | Circuito, HUD/sonido, salas online, bots, publicación | — |
+| 4 | Coche definitivo generado por código, 10 decoraciones ([docs/FASE4.md](docs/FASE4.md)) | Aprobada |
+| 5 | Circuito Sierra 125: 18 curvas, barreras, atajos y entorno ([docs/FASE5.md](docs/FASE5.md)) | Pendiente de visto bueno |
+| 6-9 | HUD/sonido, salas online, bots, publicación | — |
 
 ## Requisitos
 
@@ -32,6 +33,8 @@ http://localhost:5173 en Chrome o Safari.
 
 - `?auto=1`: el coche lo conduce un piloto automático (pruebas y capturas).
 - `?auto=1&pace=0.98`: piloto automático más rápido.
+- `?calidad=alta|media|baja`: sombras, efectos y densidad del entorno (por defecto, alta).
+- `?pista=pruebas`: la pista de pruebas de las fases 2 a 4.
 
 Photobooth del coche (fase 4): http://localhost:5173/photobooth.html. Teclas
 1-5 para las vistas, G galería, ←/→ decoración, L nivel de detalle, D DRS,
@@ -69,6 +72,7 @@ npm test
 ```
 
 Incluyen los seis valores de referencia del coche (±10 %), estabilidad numérica,
+el circuito (geometría, trazada, barreras y atajos),
 una vuelta con piloto automático, una vuelta conduciendo solo con teclas digitales,
 la red (protocolo, reloj, red simulada, interpolación, choques y servidor real) y
 el coche (presupuesto de triángulos, medidas, piezas cerradas sin huecos y nada

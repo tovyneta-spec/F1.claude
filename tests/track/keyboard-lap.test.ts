@@ -7,12 +7,12 @@
 import { expect, test } from 'vitest';
 import { Vehicle, KeyboardFilter, ALL_AIDS, type VehicleInput } from '@v10/physics';
 import { V3 } from '@v10/shared';
-import { createTestTrack, computeSpeedProfile, type Projection } from '@v10/track';
+import { createSierra, createTestTrack, computeRacingLine, computeSpeedProfile, type Projection, type Track } from '@v10/track';
 import { carConfig } from '../../config/car.config';
 
-test('vuelta completa conduciendo solo con teclas digitales', () => {
-  const track = createTestTrack();
-  const prof = computeSpeedProfile(track, carConfig);
+function keyboardLap(track: Track, useLine: boolean) {
+  const line = useLine ? computeRacingLine(track) : null;
+  const prof = line ? computeSpeedProfile(track, carConfig, 0.92, line) : computeSpeedProfile(track, carConfig);
   const car = new Vehicle(carConfig);
   car.aids = { ...ALL_AIDS };
   const g = track.pointAt(track.meta.gridStart);
@@ -32,7 +32,7 @@ test('vuelta completa conduciendo solo con teclas digitales', () => {
       decide = 0.1;
       const v = car.telemetry.speed;
       const look = 8 + v * 0.35;
-      const tgt = track.pointAt(pr.s + look);
+      const tgt = track.pointAt(pr.s + look, line ? line.offset[track.indexAt((pr.s + look) % track.length)] : 0);
       const fwd = car.quat.rotate(new V3(0, 0, 1));
       let ang = Math.atan2(tgt.pos.x - car.pos.x, tgt.pos.z - car.pos.z) - Math.atan2(fwd.x, fwd.z);
       while (ang > Math.PI) ang -= 2 * Math.PI; while (ang < -Math.PI) ang += 2 * Math.PI;
@@ -41,19 +41,28 @@ test('vuelta completa conduciendo solo con teclas digitales', () => {
       const want = Math.atan((2 * carConfig.wheelbase * Math.sin(ang)) / look) / carConfig.steering.maxAngle;
       keys.left = want > kb.steer + 0.02; keys.right = want < kb.steer - 0.02;
       let vt = Infinity;
-      for (let k = 0; k < 10 + (v * v) / 50; k += 4) { const vp = prof[track.pointAt(pr.s + k).i]; vt = Math.min(vt, Math.sqrt(vp * vp + 50 * k)); }
+      // Frena a 1,8 g: más tarde (2,5 g) no llega a T10 de Sierra 125, que se frena saliendo de T9
+      for (let k = 0; k < 10 + (v * v) / 36; k += 4) { const vp = prof[track.pointAt(pr.s + k).i]; vt = Math.min(vt, Math.sqrt(vp * vp + 36 * k)); }
       vt *= 0.85; // un principiante va más despacio
       keys.throttle = v < vt * 0.97; keys.brake = v > vt * 1.03;
     }
     kb.update(DT, keys, car.telemetry.speed, inp);
-    if (process.env.DBG2 && pr.s > 2580 && pr.s < 2770 && Math.round(t * 120) % 12 === 0) console.log('S', pr.s.toFixed(0), 'd', pr.d.toFixed(2), 'v', (car.telemetry.speed * 3.6).toFixed(0), 'steer', inp.steer.toFixed(3), 'L', keys.left ? 1 : 0, 'R', keys.right ? 1 : 0, 'yaw', car.angVel.y.toFixed(3), 'esc', car.telemetry.esc, 'aF', ((car.wheels[0].slipAngle + car.wheels[1].slipAngle) * 28.6).toFixed(1), 'aR', ((car.wheels[2].slipAngle + car.wheels[3].slipAngle) * 28.6).toFixed(1));
     car.step(DT, inp, track);
     t += DT;
     maxD = Math.max(maxD, pr.dist);
-    if (pr.dist > track.halfWidth[pr.i] + 1.2) { offTime += DT; if (process.env.DBG && Math.round(t * 120) % 24 === 0) console.log("OFF s", pr.s.toFixed(0), "d", pr.d.toFixed(1), "v", (car.telemetry.speed * 3.6).toFixed(0), "steer", inp.steer.toFixed(2), "k", JSON.stringify(keys)); }
+    if (pr.dist > track.width(pr.i, pr.d) + 1.2) offTime += DT;
   }
-  console.log(`Vuelta con teclas: ${t.toFixed(1)} s · desvío máx ${maxD.toFixed(1)} m · fuera de pista ${offTime.toFixed(1)} s`);
-  expect(dist).toBeGreaterThan(track.length);
-  expect(offTime).toBeLessThan(1);
-  expect(t).toBeLessThan(300); // muy por debajo de 5 minutos
+  return { t, dist, maxD, offTime };
+}
+
+test.each([
+  ['pista de pruebas', createTestTrack, false],
+  ['Sierra 125', createSierra, true],
+] as const)('vuelta completa conduciendo solo con teclas digitales: %s', (name, create, useLine) => {
+  const track = create();
+  const r = keyboardLap(track, useLine);
+  console.log(`Vuelta con teclas (${name}): ${r.t.toFixed(1)} s · desvío máx ${r.maxD.toFixed(1)} m · fuera de pista ${r.offTime.toFixed(1)} s`);
+  expect(r.dist).toBeGreaterThan(track.length);
+  expect(r.offTime).toBeLessThan(1);
+  expect(r.t).toBeLessThan(300);
 });

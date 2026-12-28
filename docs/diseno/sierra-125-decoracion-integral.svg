@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1450" viewBox="0 0 1800 1450">
+<defs>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#1b2e39" flood-opacity=".10"/></filter>
+ <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#dce4e8" stroke-width="1"/></pattern>
+ <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#d5a12b"/></marker>
+</defs><rect width="1800" height="1450" fill="#edf2f4"/><rect width="1800" height="112" fill="#152631"/>
+<text x="52" y="48" font-size="33" fill="#ffffff" font-weight="800" text-anchor="start" >SIERRA 125</text>
+<text x="53" y="82" font-size="15" fill="#c6d3d9" font-weight="600" text-anchor="start" letter-spacing="1.1">AMBIENTACIÓN INTEGRAL DEL CIRCUITO</text>
+<text x="1745" y="47" font-size="13" fill="#f2bd52" font-weight="700" text-anchor="end" letter-spacing="1.2">CAPA DECORATIVA</text>
+<text x="1745" y="78" font-size="18" fill="#ffffff" font-weight="650" text-anchor="end" >18 curvas · 6 sectores temáticos</text>
+<rect x="48" y="130" width="1010" height="1260" rx="20" fill="#ffffff" filter="url(#shadow)"/>
+<rect x="1080" y="130" width="672" height="1260" rx="20" fill="#ffffff" filter="url(#shadow)"/>
+<text x="78" y="176" font-size="19" fill="#172b36" font-weight="750" text-anchor="start" >PLANTA DE DECORACIÓN</text>
+<text x="78" y="201" font-size="13" fill="#657985" font-weight="450" text-anchor="start" >Capa escénica distribuida en toda la vuelta · sentido horario</text>
+<text x="1030" y="176" font-size="11" fill="#748792" font-weight="700" text-anchor="end" letter-spacing="1">ESQUEMA · NO A ESCALA</text>
+<rect x="70" y="218" width="966" height="1130" rx="12" fill="#f7f9fa"/><rect x="70" y="218" width="966" height="1130" rx="12" fill="url(#grid)" opacity=".55"/>
+<path d="M 182.8 449.0 C 279.6 440.0 706.3 431.0 820.0 449.0 C 933.7 467.0 876.2 525.5 865.0 557.0 C 853.8 588.5 756.2 609.5 752.5 638.0 C 748.8 666.5 824.5 695.0 842.5 728.0 C 860.5 761.0 876.2 805.2 860.5 836.0 C 844.8 866.8 784.8 913.2 748.0 912.5 C 711.2 911.8 664.8 823.2 640.0 831.5 C 615.2 839.8 633.2 940.2 599.5 962.0 C 565.8 983.8 483.2 973.2 437.5 962.0 C 391.8 950.8 331.0 923.0 325.0 894.5 C 319.0 866.0 408.2 823.2 401.5 791.0 C 394.8 758.8 292.0 733.2 284.5 701.0 C 277.0 668.8 322.0 606.5 356.5 597.5 C 391.0 588.5 457.8 657.5 491.5 647.0 C 525.2 636.5 565.8 560.0 559.0 534.5 C 552.2 509.0 490.8 489.5 451.0 494.0 C 411.2 498.5 355.8 560.0 320.5 561.5 C 285.2 563.0 262.5 521.8 239.5 503.0 C 216.6 484.2 86.0 458.0 182.8 449.0" fill="none" stroke="#dcebdc" stroke-width="78" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 182.8 449.0 C 279.6 440.0 706.3 431.0 820.0 449.0 C 933.7 467.0 876.2 525.5 865.0 557.0 C 853.8 588.5 756.2 609.5 752.5 638.0 C 748.8 666.5 824.5 695.0 842.5 728.0 C 860.5 761.0 876.2 805.2 860.5 836.0 C 844.8 866.8 784.8 913.2 748.0 912.5 C 711.2 911.8 664.8 823.2 640.0 831.5 C 615.2 839.8 633.2 940.2 599.5 962.0 C 565.8 983.8 483.2 973.2 437.5 962.0 C 391.8 950.8 331.0 923.0 325.0 894.5 C 319.0 866.0 408.2 823.2 401.5 791.0 C 394.8 758.8 292.0 733.2 284.5 701.0 C 277.0 668.8 322.0 606.5 356.5 597.5 C 391.0 588.5 457.8 657.5 491.5 647.0 C 525.2 636.5 565.8 560.0 559.0 534.5 C 552.2 509.0 490.8 489.5 451.0 494.0 C 411.2 498.5 355.8 560.0 320.5 561.5 C 285.2 563.0 262.5 521.8 239.5 503.0 C 216.6 484.2 86.0 458.0 182.8 449.0" fill="none" stroke="#6e9a80" stroke-width="4" stroke-dasharray="3 25" stroke-linecap="round" opacity=".7"/>
+<path d="M 182.8 449.0 C 279.6 440.0 706.3 431.0 820.0 449.0" fill="none" stroke="#43a5b6" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 820.0 449.0 C 933.7 467.0 876.2 525.5 865.0 557.0" fill="none" stroke="#43a5b6" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 865.0 557.0 C 853.8 588.5 756.2 609.5 752.5 638.0" fill="none" stroke="#43a5b6" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 752.5 638.0 C 748.8 666.5 824.5 695.0 842.5 728.0" fill="none" stroke="#c27a49" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 842.5 728.0 C 860.5 761.0 876.2 805.2 860.5 836.0" fill="none" stroke="#c27a49" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 860.5 836.0 C 844.8 866.8 784.8 913.2 748.0 912.5" fill="none" stroke="#c27a49" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 748.0 912.5 C 711.2 911.8 664.8 823.2 640.0 831.5" fill="none" stroke="#56a889" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 640.0 831.5 C 615.2 839.8 633.2 940.2 599.5 962.0" fill="none" stroke="#56a889" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 599.5 962.0 C 565.8 983.8 483.2 973.2 437.5 962.0" fill="none" stroke="#56a889" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 437.5 962.0 C 391.8 950.8 331.0 923.0 325.0 894.5" fill="none" stroke="#d59a36" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 325.0 894.5 C 319.0 866.0 408.2 823.2 401.5 791.0" fill="none" stroke="#d59a36" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 401.5 791.0 C 394.8 758.8 292.0 733.2 284.5 701.0" fill="none" stroke="#d59a36" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 284.5 701.0 C 277.0 668.8 322.0 606.5 356.5 597.5" fill="none" stroke="#dd7157" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 356.5 597.5 C 391.0 588.5 457.8 657.5 491.5 647.0" fill="none" stroke="#dd7157" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 491.5 647.0 C 525.2 636.5 565.8 560.0 559.0 534.5" fill="none" stroke="#dd7157" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 559.0 534.5 C 552.2 509.0 490.8 489.5 451.0 494.0" fill="none" stroke="#438da5" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 451.0 494.0 C 411.2 498.5 355.8 560.0 320.5 561.5" fill="none" stroke="#438da5" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 320.5 561.5 C 285.2 563.0 262.5 521.8 239.5 503.0" fill="none" stroke="#438da5" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" opacity=".24"/>
+<path d="M 182.8 449.0 C 279.6 440.0 706.3 431.0 820.0 449.0 C 933.7 467.0 876.2 525.5 865.0 557.0 C 853.8 588.5 756.2 609.5 752.5 638.0 C 748.8 666.5 824.5 695.0 842.5 728.0 C 860.5 761.0 876.2 805.2 860.5 836.0 C 844.8 866.8 784.8 913.2 748.0 912.5 C 711.2 911.8 664.8 823.2 640.0 831.5 C 615.2 839.8 633.2 940.2 599.5 962.0 C 565.8 983.8 483.2 973.2 437.5 962.0 C 391.8 950.8 331.0 923.0 325.0 894.5 C 319.0 866.0 408.2 823.2 401.5 791.0 C 394.8 758.8 292.0 733.2 284.5 701.0 C 277.0 668.8 322.0 606.5 356.5 597.5 C 391.0 588.5 457.8 657.5 491.5 647.0 C 525.2 636.5 565.8 560.0 559.0 534.5 C 552.2 509.0 490.8 489.5 451.0 494.0 C 411.2 498.5 355.8 560.0 320.5 561.5 C 285.2 563.0 262.5 521.8 239.5 503.0 C 216.6 484.2 86.0 458.0 182.8 449.0" fill="none" stroke="#c2cbd0" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 182.8 449.0 C 279.6 440.0 706.3 431.0 820.0 449.0 C 933.7 467.0 876.2 525.5 865.0 557.0 C 853.8 588.5 756.2 609.5 752.5 638.0 C 748.8 666.5 824.5 695.0 842.5 728.0 C 860.5 761.0 876.2 805.2 860.5 836.0 C 844.8 866.8 784.8 913.2 748.0 912.5 C 711.2 911.8 664.8 823.2 640.0 831.5 C 615.2 839.8 633.2 940.2 599.5 962.0 C 565.8 983.8 483.2 973.2 437.5 962.0 C 391.8 950.8 331.0 923.0 325.0 894.5 C 319.0 866.0 408.2 823.2 401.5 791.0 C 394.8 758.8 292.0 733.2 284.5 701.0 C 277.0 668.8 322.0 606.5 356.5 597.5 C 391.0 588.5 457.8 657.5 491.5 647.0 C 525.2 636.5 565.8 560.0 559.0 534.5 C 552.2 509.0 490.8 489.5 451.0 494.0 C 411.2 498.5 355.8 560.0 320.5 561.5 C 285.2 563.0 262.5 521.8 239.5 503.0 C 216.6 484.2 86.0 458.0 182.8 449.0" fill="none" stroke="#263640" stroke-width="31" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 182.8 449.0 C 279.6 440.0 706.3 431.0 820.0 449.0 C 933.7 467.0 876.2 525.5 865.0 557.0 C 853.8 588.5 756.2 609.5 752.5 638.0 C 748.8 666.5 824.5 695.0 842.5 728.0 C 860.5 761.0 876.2 805.2 860.5 836.0 C 844.8 866.8 784.8 913.2 748.0 912.5 C 711.2 911.8 664.8 823.2 640.0 831.5 C 615.2 839.8 633.2 940.2 599.5 962.0 C 565.8 983.8 483.2 973.2 437.5 962.0 C 391.8 950.8 331.0 923.0 325.0 894.5 C 319.0 866.0 408.2 823.2 401.5 791.0 C 394.8 758.8 292.0 733.2 284.5 701.0 C 277.0 668.8 322.0 606.5 356.5 597.5 C 391.0 588.5 457.8 657.5 491.5 647.0 C 525.2 636.5 565.8 560.0 559.0 534.5 C 552.2 509.0 490.8 489.5 451.0 494.0 C 411.2 498.5 355.8 560.0 320.5 561.5 C 285.2 563.0 262.5 521.8 239.5 503.0 C 216.6 484.2 86.0 458.0 182.8 449.0" fill="none" stroke="#dbe2e5" stroke-width="1.2" stroke-dasharray="6 9"/>
+<g transform="translate(862.2 413.7)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#43a5b6"/></g>
+<circle cx="820.0" cy="449.0" r="14" fill="#ffffff" stroke="#43a5b6" stroke-width="3"/>
+<text x="820.0" y="452.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T1</text>
+<g transform="translate(916.2 536.8)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#43a5b6"/></g>
+<circle cx="865.0" cy="557.0" r="14" fill="#ffffff" stroke="#43a5b6" stroke-width="3"/>
+<text x="865.0" y="560.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T2</text>
+<g transform="translate(806.2 625.9)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#43a5b6"/></g>
+<circle cx="752.5" cy="638.0" r="14" fill="#ffffff" stroke="#43a5b6" stroke-width="3"/>
+<text x="752.5" y="641.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T3</text>
+<g transform="translate(897.0 735.3)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#c27a49"/></g>
+<circle cx="842.5" cy="728.0" r="14" fill="#ffffff" stroke="#c27a49" stroke-width="3"/>
+<text x="842.5" y="731.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T4</text>
+<g transform="translate(910.5 859.0)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#c27a49"/></g>
+<circle cx="860.5" cy="836.0" r="14" fill="#ffffff" stroke="#c27a49" stroke-width="3"/>
+<text x="860.5" y="839.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T5</text>
+<g transform="translate(785.7 952.6)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#c27a49"/></g>
+<circle cx="748.0" cy="912.5" r="14" fill="#ffffff" stroke="#c27a49" stroke-width="3"/>
+<text x="748.0" y="915.9" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T6</text>
+<g transform="translate(672.2 876.1)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#56a889"/></g>
+<circle cx="640.0" cy="831.5" r="14" fill="#ffffff" stroke="#56a889" stroke-width="3"/>
+<text x="640.0" y="834.9" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T7</text>
+<g transform="translate(611.9 1015.6)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#56a889"/></g>
+<circle cx="599.5" cy="962.0" r="14" fill="#ffffff" stroke="#56a889" stroke-width="3"/>
+<text x="599.5" y="965.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T8</text>
+<g transform="translate(419.0 1013.8)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#56a889"/></g>
+<circle cx="437.5" cy="962.0" r="14" fill="#ffffff" stroke="#56a889" stroke-width="3"/>
+<text x="437.5" y="965.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T9</text>
+<g transform="translate(285.8 933.1)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#d59a36"/></g>
+<circle cx="325.0" cy="894.5" r="14" fill="#ffffff" stroke="#d59a36" stroke-width="3"/>
+<text x="325.0" y="897.9" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T10</text>
+<g transform="translate(358.1 824.7)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#d59a36"/></g>
+<circle cx="401.5" cy="791.0" r="14" fill="#ffffff" stroke="#d59a36" stroke-width="3"/>
+<text x="401.5" y="794.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T11</text>
+<g transform="translate(229.6 704.1)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#d59a36"/></g>
+<circle cx="284.5" cy="701.0" r="14" fill="#ffffff" stroke="#d59a36" stroke-width="3"/>
+<text x="284.5" y="704.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T12</text>
+<g transform="translate(307.3 573.0)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#dd7157"/></g>
+<circle cx="356.5" cy="597.5" r="14" fill="#ffffff" stroke="#dd7157" stroke-width="3"/>
+<text x="356.5" y="600.9" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T13</text>
+<g transform="translate(450.6 610.2)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#dd7157"/></g>
+<circle cx="491.5" cy="647.0" r="14" fill="#ffffff" stroke="#dd7157" stroke-width="3"/>
+<text x="491.5" y="650.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T14</text>
+<g transform="translate(567.3 480.1)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#dd7157"/></g>
+<circle cx="559.0" cy="534.5" r="14" fill="#ffffff" stroke="#dd7157" stroke-width="3"/>
+<text x="559.0" y="537.9" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T15</text>
+<g transform="translate(428.9 443.6)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#438da5"/></g>
+<circle cx="451.0" cy="494.0" r="14" fill="#ffffff" stroke="#438da5" stroke-width="3"/>
+<text x="451.0" y="497.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T16</text>
+<g transform="translate(273.0 533.8)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#438da5"/></g>
+<circle cx="320.5" cy="561.5" r="14" fill="#ffffff" stroke="#438da5" stroke-width="3"/>
+<text x="320.5" y="564.9" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T17</text>
+<g transform="translate(192.8 474.0)"><ellipse cx="0" cy="4" rx="19" ry="8" fill="#d5e5d7" stroke="#86aa90" stroke-width="1"/><circle cx="-7" cy="0" r="5" fill="#7ca989"/><circle cx="1" cy="-4" r="6" fill="#5f9475"/><circle cx="9" cy="1" r="5" fill="#91b79a"/><circle cx="0" cy="1" r="3" fill="#438da5"/></g>
+<circle cx="239.5" cy="503.0" r="14" fill="#ffffff" stroke="#438da5" stroke-width="3"/>
+<text x="239.5" y="506.4" font-size="8" fill="#1c313d" font-weight="800" text-anchor="middle" >T18</text>
+<g transform="translate(535.2 512.6)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#43a5b6" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(816.0 489.1)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#43a5b6" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(765.5 536.0)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#43a5b6" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(752.9 746.2)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#c27a49" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(792.4 801.4)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#c27a49" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(764.8 828.8)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#c27a49" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(738.3 812.4)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#56a889" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(548.7 892.4)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#56a889" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(518.8 900.0)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#56a889" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(398.0 867.6)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#d59a36" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(419.1 893.8)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#d59a36" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(369.7 676.3)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#d59a36" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(367.7 679.9)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#dd7157" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(394.7 691.2)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#dd7157" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(610.0 623.4)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#dd7157" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(532.6 430.1)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#438da5" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(335.1 472.7)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#438da5" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(324.3 484.1)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#438da5" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<g transform="translate(192.2 402.9)"><path d="M0 11V-12" stroke="#485f69" stroke-width="2"/><path d="M1 -11H15L9 -5H1Z" fill="#43a5b6" stroke="#ffffff" stroke-width=".8"/><circle cx="0" cy="13" r="2.3" fill="#d5a12b"/></g>
+<path d="M 450 449 V 405 Q 450 380 475 380 H 530 Q 555 380 555 405 V 449" fill="none" stroke="#d9e5e8" stroke-width="10"/>
+<path d="M 450 408 H 555" stroke="#ffffff" stroke-width="5"/>
+<path d="M 463 404 H 542" stroke="#23718a" stroke-width="5"/>
+<text x="502" y="370" font-size="10" fill="#1c5f78" font-weight="800" text-anchor="middle" >PORTAL DE META</text>
+<rect x="390" y="392" width="27" height="12" rx="2" fill="#172b36" stroke="#f2bd52"/>
+<path d="M 395 398 H 412" stroke="#61b8c2" stroke-width="2"/>
+<rect x="615" y="392" width="27" height="12" rx="2" fill="#172b36" stroke="#f2bd52"/>
+<path d="M 620 398 H 637" stroke="#61b8c2" stroke-width="2"/>
+<rect x="166" y="429" width="27" height="40" fill="#f4f6f7" stroke="#172b36" stroke-width="1.5"/>
+<rect x="167" y="430" width="8" height="9" fill="#172b36"/>
+<rect x="175" y="430" width="8" height="9" fill="#ffffff"/>
+<rect x="183" y="430" width="8" height="9" fill="#172b36"/>
+<rect x="167" y="439" width="8" height="9" fill="#ffffff"/>
+<rect x="175" y="439" width="8" height="9" fill="#172b36"/>
+<rect x="183" y="439" width="8" height="9" fill="#ffffff"/>
+<rect x="167" y="448" width="8" height="9" fill="#172b36"/>
+<rect x="175" y="448" width="8" height="9" fill="#ffffff"/>
+<rect x="183" y="448" width="8" height="9" fill="#172b36"/>
+<rect x="167" y="457" width="8" height="9" fill="#ffffff"/>
+<rect x="175" y="457" width="8" height="9" fill="#172b36"/>
+<rect x="183" y="457" width="8" height="9" fill="#ffffff"/>
+<text x="198" y="487" font-size="9.5" fill="#50656f" font-weight="750" text-anchor="start" >PLAZA A CUADROS</text>
+<g transform="translate(925 480)"><circle r="24" fill="#fffaf0" stroke="#d5a12b" stroke-width="2"/><path d="M0 15V-14 M-10 5L0 -14L10 5" fill="none" stroke="#23718a" stroke-width="3" stroke-linecap="round"/><circle cy="-15" r="4" fill="#e28555"/></g>
+<text x="925" y="519" font-size="9.5" fill="#65501e" font-weight="700" text-anchor="middle" >T1 · arco ámbar</text>
+<g transform="translate(920 880)"><circle r="24" fill="#fffaf0" stroke="#d5a12b" stroke-width="2"/><path d="M0 15V-14 M-10 5L0 -14L10 5" fill="none" stroke="#23718a" stroke-width="3" stroke-linecap="round"/><circle cy="-15" r="4" fill="#e28555"/></g>
+<text x="920" y="919" font-size="9.5" fill="#65501e" font-weight="700" text-anchor="middle" >T5 · roca / luz</text>
+<g transform="translate(400 1050)"><circle r="24" fill="#fffaf0" stroke="#d5a12b" stroke-width="2"/><path d="M0 15V-14 M-10 5L0 -14L10 5" fill="none" stroke="#23718a" stroke-width="3" stroke-linecap="round"/><circle cy="-15" r="4" fill="#e28555"/></g>
+<text x="400" y="1089" font-size="9.5" fill="#65501e" font-weight="700" text-anchor="middle" >T9 · pabellón ola</text>
+<g transform="translate(285 640)"><circle r="24" fill="#fffaf0" stroke="#d5a12b" stroke-width="2"/><path d="M0 15V-14 M-10 5L0 -14L10 5" fill="none" stroke="#23718a" stroke-width="3" stroke-linecap="round"/><circle cy="-15" r="4" fill="#e28555"/></g>
+<text x="285" y="679" font-size="9.5" fill="#65501e" font-weight="700" text-anchor="middle" >T13 · jardín</text>
+<g transform="translate(245 500)"><circle r="24" fill="#fffaf0" stroke="#d5a12b" stroke-width="2"/><path d="M0 15V-14 M-10 5L0 -14L10 5" fill="none" stroke="#23718a" stroke-width="3" stroke-linecap="round"/><circle cy="-15" r="4" fill="#e28555"/></g>
+<text x="245" y="539" font-size="9.5" fill="#65501e" font-weight="700" text-anchor="middle" >T17 · viento</text>
+<path d="M 91 127 H 150" stroke="#263640" stroke-width="12" stroke-linecap="round"/>
+<text x="164" y="132" font-size="11" fill="#50656f" font-weight="550" text-anchor="start" >pista</text>
+<path d="M 230 127 H 289" stroke="#dcebdc" stroke-width="19" stroke-linecap="round"/>
+<text x="304" y="132" font-size="11" fill="#50656f" font-weight="550" text-anchor="start" >jardín bajo / banda escénica</text>
+<circle cx="510" cy="127" r="8" fill="#ffffff" stroke="#438da5" stroke-width="3"/>
+<text x="527" y="132" font-size="11" fill="#50656f" font-weight="550" text-anchor="start" >punto temático</text>
+<text x="1110" y="176" font-size="19" fill="#172b36" font-weight="750" text-anchor="start" >TRATAMIENTO EN TODA LA VUELTA</text>
+<text x="1110" y="201" font-size="13" fill="#657985" font-weight="450" text-anchor="start" >Más color, ritmo y puntos de identidad en cada sector</text>
+<rect x="1100" y="220" width="632" height="148" rx="10" fill="#f3f7f5" stroke="#dce8df"/>
+<text x="1120" y="247" font-size="12.5" fill="#24404c" font-weight="800" text-anchor="start" letter-spacing=".45">CAPA CONTINUA · 18 TRAMOS</text>
+<text x="1120" y="273" font-size="11.3" fill="#405660" font-weight="500" text-anchor="start" >18 módulos de jardinería baja, uno en cada curva; repetir</text>
+<text x="1120" y="291" font-size="11.3" fill="#405660" font-weight="500" text-anchor="start" >grupos de gramíneas y flores nativas cada 80–100 m en paseos.</text>
+<text x="1120" y="309" font-size="11.3" fill="#405660" font-weight="500" text-anchor="start" >Pórticos pequeños, banderines y balizas de luz a lo largo del</text>
+<text x="1120" y="327" font-size="11.3" fill="#405660" font-weight="500" text-anchor="start" >recorrido público; paneles con patrón topográfico en barreras.</text>
+<text x="1120" y="345" font-size="11.3" fill="#405660" font-weight="500" text-anchor="start" >Franja cromática por sectores y placas T1–T18 de gran formato.</text>
+<rect x="1100" y="384" width="632" height="95" rx="10" fill="#fbfcfc" stroke="#e1e8eb"/>
+<rect x="1100" y="384" width="8" height="95" rx="4" fill="#43a5b6"/>
+<circle cx="1130" cy="409" r="13" fill="#fff4d5" stroke="#d6a53a"/>
+<text x="1130" y="413" font-size="8.5" fill="#755816" font-weight="800" text-anchor="middle" >01</text>
+<text x="1153" y="412" font-size="12.1" fill="#24404c" font-weight="800" text-anchor="start" letter-spacing=".35">S/F–T3 · LLEGADA</text>
+<text x="1120" y="439" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >Portal de meta en grafito y blanco, bandas azul petróleo,</text>
+<text x="1120" y="458" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >mosaico a cuadros en plaza, pantallas LED y banderas verticales.</text>
+<rect x="1100" y="489" width="632" height="95" rx="10" fill="#fbfcfc" stroke="#e1e8eb"/>
+<rect x="1100" y="489" width="8" height="95" rx="4" fill="#c27a49"/>
+<circle cx="1130" cy="514" r="13" fill="#fff4d5" stroke="#d6a53a"/>
+<text x="1130" y="518" font-size="8.5" fill="#755816" font-weight="800" text-anchor="middle" >02</text>
+<text x="1153" y="517" font-size="12.1" fill="#24404c" font-weight="800" text-anchor="start" letter-spacing=".35">T4–T6 · CANTIL</text>
+<text x="1120" y="544" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >Muros con textura de piedra y cobre, jardineras de gramíneas,</text>
+<text x="1120" y="563" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >luz cálida baja y una escultura mineral junto a T5.</text>
+<rect x="1100" y="594" width="632" height="95" rx="10" fill="#fbfcfc" stroke="#e1e8eb"/>
+<rect x="1100" y="594" width="8" height="95" rx="4" fill="#56a889"/>
+<circle cx="1130" cy="619" r="13" fill="#fff4d5" stroke="#d6a53a"/>
+<text x="1130" y="623" font-size="8.5" fill="#755816" font-weight="800" text-anchor="middle" >03</text>
+<text x="1153" y="622" font-size="12.1" fill="#24404c" font-weight="800" text-anchor="start" letter-spacing=".35">T7–T9 · OLA</text>
+<text x="1120" y="649" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >Pabellones de sombra con velas turquesa, cinta LED ondulada,</text>
+<text x="1120" y="668" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >mirador elevado y arte geométrico en el acceso de T9.</text>
+<rect x="1100" y="699" width="632" height="95" rx="10" fill="#fbfcfc" stroke="#e1e8eb"/>
+<rect x="1100" y="699" width="8" height="95" rx="4" fill="#d59a36"/>
+<circle cx="1130" cy="724" r="13" fill="#fff4d5" stroke="#d6a53a"/>
+<text x="1130" y="728" font-size="8.5" fill="#755816" font-weight="800" text-anchor="middle" >04</text>
+<text x="1153" y="727" font-size="12.1" fill="#24404c" font-weight="800" text-anchor="start" letter-spacing=".35">T10–T12 · CRESTA</text>
+<text x="1120" y="754" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >Siluetas de montaña en paneles, tótem cinético “cóndor” fuera</text>
+<text x="1120" y="773" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >del escape, franjas ámbar y mirador con bancos en T11.</text>
+<rect x="1100" y="804" width="632" height="95" rx="10" fill="#fbfcfc" stroke="#e1e8eb"/>
+<rect x="1100" y="804" width="8" height="95" rx="4" fill="#dd7157"/>
+<circle cx="1130" cy="829" r="13" fill="#fff4d5" stroke="#d6a53a"/>
+<text x="1130" y="833" font-size="8.5" fill="#755816" font-weight="800" text-anchor="middle" >05</text>
+<text x="1153" y="832" font-size="12.1" fill="#24404c" font-weight="800" text-anchor="start" letter-spacing=".35">T13–T15 · TERRAZA</text>
+<text x="1120" y="859" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >Gradas jardín escalonadas, mosaico coral y blanco, jardineras</text>
+<text x="1120" y="878" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >de floración estacional y portales de acceso en T13.</text>
+<rect x="1100" y="909" width="632" height="95" rx="10" fill="#fbfcfc" stroke="#e1e8eb"/>
+<rect x="1100" y="909" width="8" height="95" rx="4" fill="#438da5"/>
+<circle cx="1130" cy="934" r="13" fill="#fff4d5" stroke="#d6a53a"/>
+<text x="1130" y="938" font-size="8.5" fill="#755816" font-weight="800" text-anchor="middle" >06</text>
+<text x="1153" y="937" font-size="12.1" fill="#24404c" font-weight="800" text-anchor="start" letter-spacing=".35">T16–T18 · VIENTO</text>
+<text x="1120" y="964" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >Esculturas de viento de baja altura, banderines azul petróleo,</text>
+<text x="1120" y="983" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >pórtico de cierre y corredor de luces hacia la recta principal.</text>
+<rect x="1100" y="1030" width="632" height="112" rx="10" fill="#eaf1f3" stroke="#d5e0e4"/>
+<text x="1120" y="1057" font-size="12" fill="#24404c" font-weight="800" text-anchor="start" letter-spacing=".45">DETALLES DE EVENTO</text>
+<text x="1120" y="1081" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >Banderas de sector, tótems de mapas, placas de patrocinio modulares,</text>
+<text x="1120" y="1099" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >murales fotográficos, postes de luz decorativos y puntos para fotos.</text>
+<text x="1120" y="1117" font-size="11.2" fill="#405660" font-weight="500" text-anchor="start" >Usar la misma familia tipográfica y seis colores de zona en todo el circuito.</text>
+<rect x="1100" y="1160" width="632" height="150" rx="10" fill="#172b36"/>
+<text x="1120" y="1187" font-size="10.5" fill="#f2bd52" font-weight="800" text-anchor="start" letter-spacing=".7">UBICACIÓN Y MANTENIMIENTO</text>
+<text x="1120" y="1212" font-size="11.1" fill="#ffffff" font-weight="500" text-anchor="start" >Colocar esculturas, luces, árboles y paneles detrás de barreras y</text>
+<text x="1120" y="1231" font-size="11.1" fill="#ffffff" font-weight="500" text-anchor="start" >fuera de escapatorias; usar bases desmontables y cableado protegido.</text>
+<text x="1120" y="1250" font-size="11.1" fill="#ffffff" font-weight="500" text-anchor="start" >Mantener despejadas las visuales de piloto, comisarios y cámaras.</text>
+<text x="1120" y="1269" font-size="11.1" fill="#ffffff" font-weight="500" text-anchor="start" >Paisajismo bajo junto a pista; árboles altos solo en zonas lejanas.</text>
+<text x="50" y="1427" font-size="10" fill="#73858d" font-weight="650" text-anchor="start" letter-spacing=".6">SIERRA 125  /  LÁMINA DE AMBIENTACIÓN  /  PROPUESTA CONCEPTUAL</text>
+<text x="1750" y="1427" font-size="10" fill="#73858d" font-weight="650" text-anchor="end" letter-spacing=".6">PAISAJE · LUZ · ARTE · SEÑALÉTICA</text>
+</svg>

@@ -194,6 +194,22 @@ export interface CarGeometry {
 
 function tris(g: THREE.BufferGeometry) { return (g.index ? g.index.count : g.getAttribute('position').count) / 3; }
 
+/** Triángulos (sin índice) cuyas UV no cubren área: proyección plana, para que la trama y su brillo tengan dirección. */
+function fixDegenerateUv(g: THREE.BufferGeometry) {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv');
+  if (!uv) return;
+  for (let k = 0; k < p.count; k += 3) {
+    const du1 = uv.getX(k + 1) - uv.getX(k), dv1 = uv.getY(k + 1) - uv.getY(k), du2 = uv.getX(k + 2) - uv.getX(k), dv2 = uv.getY(k + 2) - uv.getY(k);
+    if (Math.abs(du1 * dv2 - du2 * dv1) > 1e-10) continue;
+    const ax = Math.abs(n.getX(k)), ay = Math.abs(n.getY(k)), az = Math.abs(n.getZ(k));
+    for (let q = k; q < k + 3; q++) {
+      if (ax >= ay && ax >= az) uv.setXY(q, p.getZ(q), p.getY(q));
+      else if (ay >= az) uv.setXY(q, p.getX(q), p.getZ(q));
+      else uv.setXY(q, p.getX(q), p.getY(q));
+    }
+  }
+}
+
 /** Carrocería y piezas fijas del coche para un nivel de detalle. */
 export function buildCarGeometry(d: CarDims, lod: number): CarGeometry {
   const q = LOD_DETAIL[lod];
@@ -346,6 +362,7 @@ export function buildCarGeometry(d: CarDims, lod: number): CarGeometry {
     const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
     for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
     if (!g.getAttribute('normal')) g.computeVertexNormals();
+    if (p.mat === 'carbon') fixDegenerateUv(g);
     if (!byMat.has(p.mat)) byMat.set(p.mat, []);
     byMat.get(p.mat)!.push(g);
   }

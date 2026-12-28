@@ -6,3 +6,4 @@ export * from './keyboard';
 export * from './slipstream';
 export * as bench from './bench';
 export * from './contact';
+export * from './barrier';

@@ -2,11 +2,15 @@ import './ui/style.css';
 import * as THREE from 'three';
 import { Vehicle, KeyboardFilter, type VehicleInput } from '@v10/physics';
 import { V3, Quat } from '@v10/shared';
-import { createTestTrack, computeSpeedProfile, LapTimer, AutoPilot, type Projection } from '@v10/track';
+import { createSierra, createTestTrack, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, type Projection } from '@v10/track';
 import { carConfig } from '../../../config/car.config';
 import { Input } from './core/input';
-import { Environment } from './render/environment';
-import { buildTrackMeshes, RacingLine } from './render/trackMesh';
+import { DENSITY, Environment, type Quality } from './render/environment';
+import { buildFacilities } from './render/track/facilities';
+import { buildScenery } from './render/track/scenery';
+import { buildDecor } from './render/track/decor';
+import { buildTrackMeshes, RacingLine, rubberMarks } from './render/trackMesh';
+import { buildFurniture } from './render/track/furniture';
 import { CarModel, type CarVisual } from './render/car/carModel';
 import { CameraRig, CAMERA_NAMES } from './render/cameras';
 import { Hud } from './ui/hud';
@@ -21,11 +25,24 @@ const DT = 1 / 120;
 const app = document.getElementById('app')!;
 
 // ── Mundo ────────────────────────────────────────────────────────────────
-const track = createTestTrack();
-const profile = computeSpeedProfile(track, carConfig);
-const env = new Environment(app);
-env.scene.add(buildTrackMeshes(track));
-const racingLine = new RacingLine(track, profile);
+// ?pista=pruebas: el óvalo de pruebas de las fases 2-4; por defecto, Sierra 125.
+const params = new URLSearchParams(location.search);
+const track = params.get('pista') === 'pruebas' ? createTestTrack() : createSierra();
+const idealLine = computeRacingLine(track);
+const profile = computeSpeedProfile(track, carConfig, 0.92, idealLine);
+// ?calidad=alta|media|baja (PLAN §5): sombras en cascada y oclusión ambiental
+const qp = params.get('calidad');
+const env = new Environment(app, qp === 'media' || qp === 'baja' ? (qp as Quality) : 'alta');
+env.scene.add(buildTrackMeshes(track, env.quality === 'baja' ? 12 : 8));
+env.scene.add(rubberMarks(track, idealLine.offset, profile));
+env.scene.add(buildFurniture(track, profile));
+const facilities = buildFacilities(track, DENSITY[env.quality]);
+env.scene.add(facilities.group);
+const scenery = buildScenery(track, DENSITY[env.quality]);
+env.scene.add(scenery.group);
+const decor = buildDecor(track);
+env.scene.add(decor.group);
+const racingLine = new RacingLine(track, profile, idealLine.offset);
 env.scene.add(racingLine.mesh);
 
 // ── Coche ────────────────────────────────────────────────────────────────
@@ -54,7 +71,6 @@ const carVisual: CarVisual = {
 };
 
 // ── Red (fase 3): #/sala/ABCDE entra en una sala ─────────────────────────
-const params = new URLSearchParams(location.search);
 const roomMatch = /^#\/sala\/([A-Za-z]{5})$/.exec(location.hash);
 const room = roomMatch && ROOM_CODE_RE.test(roomMatch[1].toUpperCase()) ? roomMatch[1].toUpperCase() : null;
 window.addEventListener('hashchange', () => location.reload());
@@ -65,12 +81,13 @@ const remotes = net ? new RemoteCars(env.scene, car, net) : null;
 const input = new Input();
 const keyboard = new KeyboardFilter(carConfig.keyboard);
 const rig = new CameraRig();
+env.attachCamera(rig.camera);
 const hud = new Hud(app);
 const tele = new Telemetry(app, car);
 const state = { line: true };
 const pause = new PauseMenu(app, input, car, state, () => {}, room);
 const netPanel = net && remotes ? new NetPanel(app, net, remotes) : null;
-const timer = new LapTimer(track);
+const timer = new LapTimer(track, cutZoneIdealTimes(track, profile, idealLine.ds));
 
 const vin: VehicleInput = { steer: 0, throttle: 0, brake: 0 };
 const proj: Projection = { i: 0, s: 0, d: 0, dist: 0 };
@@ -91,8 +108,9 @@ function respawn() {
   hud.toast('De vuelta a la pista');
 }
 
-// ?auto=1: piloto automático (pruebas y capturas); &line=-2.5 desplaza su trazada
-const pilot = params.get('auto') ? new AutoPilot(track, profile, Number(params.get('pace') ?? 0.94), Number(params.get('line') ?? 0)) : null;
+// ?auto=1: piloto automático (pruebas y capturas) por la trazada ideal; &line=-2.5 lo lleva por un desplazamiento fijo
+// (fuera de la trazada, con el perfil de velocidad del eje, que es más lento)
+const pilot = params.get('auto') ? new AutoPilot(track, params.has('line') ? computeSpeedProfile(track, carConfig) : profile, Number(params.get('pace') ?? 0.94), params.has('line') ? Number(params.get('line')) : idealLine.offset) : null;
 
 /** Puesto de parrilla: 8 m entre puestos, al tresbolillo. */
 function placeOnGrid(slot: number) {
@@ -123,7 +141,7 @@ function physicsStep(stepServerTime: number) {
   else if (pilot) pilot.update(car, vin);
   else keyboard.update(DT, { left: input.held('left'), right: input.held('right'), throttle: input.held('throttle'), brake: input.held('brake') }, car.telemetry.speed, vin);
   vin.shiftUp = shiftUp; vin.shiftDown = shiftDown;
-  // DRS: en la pista de pruebas, solo dentro de la zona; se cierra al frenar
+  // DRS: libre dentro de las zonas (contrarreloj; la regla de 1 s llega con las carreras); se cierra al frenar
   track.project(car.pos.x, car.pos.z, proj, proj.i);
   const inZone = track.inDrsZone(proj.s);
   if (!inZone) drsArmed = false;
@@ -142,16 +160,21 @@ function physicsStep(stepServerTime: number) {
   let out = 0;
   for (const w of car.wheels) {
     track.project(w.cp.x, w.cp.z, wproj, proj.i);
-    if (wproj.dist > track.halfWidth[wproj.i] + 0.1) out++;
+    if (wproj.dist > track.width(wproj.i, wproj.d) + 0.1) out++;
   }
   if (timer.update(proj.s, simTime, out === 4)) {
     const l = timer.last!;
-    hud.toast(`${l.valid ? 'Vuelta' : 'Vuelta anulada'} ${Math.floor(l.time / 60)}:${(l.time % 60).toFixed(3).padStart(6, '0')}`, 2500);
+    const pen = l.penalty ? ` (incl. +${l.penalty} s)` : '';
+    hud.toast(`${l.valid ? 'Vuelta' : 'Vuelta anulada'} ${Math.floor(l.time / 60)}:${(l.time % 60).toFixed(3).padStart(6, '0')}${pen}`, 2500);
   }
+  while (timer.events.length) hud.toast(timer.events.shift()!, 2200);
   tele.sample();
 }
 
 const pos = new V3(), quat = new Quat();
+/** Cámara libre para capturas: posición y punto al que mira (mundo). */
+const freeCam: { pos?: number[]; target?: number[]; fov?: number } = {};
+let framesSincePrepare = 0;
 const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion();
 
 function frame() {
@@ -203,15 +226,28 @@ function frame() {
     netPanel!.update(now);
   }
   carView.helmet.visible = rig.mode !== 'cockpit';
-  rig.update(dt, tPos, tQuat, Math.abs(car.telemetry.speed));
-  env.followShadow(tPos);
+  if (freeCam.pos && freeCam.target) {
+    // Cámara libre (capturas del recorrido y depuración)
+    rig.camera.position.fromArray(freeCam.pos);
+    rig.camera.lookAt(new THREE.Vector3().fromArray(freeCam.target));
+    rig.camera.near = 0.5;
+    if (freeCam.fov) rig.camera.fov = freeCam.fov;
+    rig.camera.updateProjectionMatrix();
+  } else {
+    rig.update(dt, tPos, tQuat, Math.abs(car.telemetry.speed));
+  }
+  scenery.update(rig.camera);
+  decor.update(now / 1000);
+  const lt = timer.current(simTime);
+  facilities.update(now / 1000, !Number.isNaN(timer.lapStart) ? `${Math.floor(lt / 60)}:${(lt % 60).toFixed(0).padStart(2, '0')}` : 'CONTRARRELOJ');
+  if (++framesSincePrepare > 120) { framesSincePrepare = 0; env.prepare(env.scene); }
   racingLine.mesh.visible = state.line;
   if (state.line) racingLine.update(proj.s, Math.abs(car.telemetry.speed));
   hud.update(car, timer, simTime, car.aids, state.line, track.inDrsZone(proj.s));
   tele.draw();
-  env.renderer.render(env.scene, rig.camera);
+  env.render(rig.camera);
 }
 requestAnimationFrame(frame);
 
 // Ganchos para pruebas automáticas (capturas): ?auto=1 conduce con un piloto simple.
-(window as unknown as Record<string, unknown>).__v10 = { car, track, input, timer, rig, tele, state, pause, net, remotes, rec, startTest, get carView() { return carView; }, env };
+(window as unknown as Record<string, unknown>).__v10 = { car, track, freeCam, idealLine, facilities, input, timer, rig, tele, state, pause, net, remotes, rec, startTest, get carView() { return carView; }, env };

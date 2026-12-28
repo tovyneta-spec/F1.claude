@@ -1,4 +1,5 @@
 import { V3, Quat, clamp, smoothstep, approach, G } from '@v10/shared';
+import { applyBarriers, hasBarriers } from './barrier';
 import type { CarConfig, CompoundId, MaterialId } from '../../../config/car.config';
 import { TyreModel } from './tyre';
 import { Engine, RADS_TO_RPM } from './engine';
@@ -256,6 +257,8 @@ export class Vehicle {
   private readonly _tf = { fx: 0, fy: 0 };
 
   private readonly extForces: { f: V3; p: V3 }[] = [];
+  /** Velocidad normal (m/s) del golpe contra una barrera en el último paso (0 = sin contacto). */
+  barrierImpact = 0;
   /** Fuerza externa (contacto con otro coche) que se aplica en el siguiente paso. */
   addExternalForce(f: V3, point: V3): void { this.extForces.push({ f: f.clone(), p: point.clone() }); }
 
@@ -295,6 +298,8 @@ export class Vehicle {
     const speedAbs = this.vel.len();
     this._force.set(0, -cfg.mass * G, 0);
     this._torque.set(0, 0, 0);
+    // Barreras del circuito (si la superficie las tiene)
+    this.barrierImpact = hasBarriers(surface) ? applyBarriers(this, surface, dt) : 0;
     for (const e of this.extForces) this.addForceAt(e.f, e.p);
     this.extForces.length = 0;
 

@@ -1,0 +1,121 @@
+{
+  "netsim": "50,10,2,200",
+  "seconds": 45,
+  "fps": {
+    "ana": 6.5,
+    "bea": 7
+  },
+  "reloj": {
+    "ana": {
+      "offsetMs": 1.7001953125,
+      "rttMs": 93.7001953125,
+      "retrasoProcesoMs": 113.68804629537597
+    },
+    "bea": {
+      "offsetMs": 0.099853515625,
+      "rttMs": 83.10009765625,
+      "retrasoProcesoMs": 172.03308388318004
+    }
+  },
+  "estadosPropios": {
+    "ana": 8147,
+    "bea": 6988
+  },
+  "anaVeABea": {
+    "n": 234,
+    "p50": 0.5737246992910343,
+    "p95": 1.736385597205972,
+    "max": 4.3351983807245915,
+    "peores": [
+      {
+        "t": 29.23,
+        "err": 4.3,
+        "extrap": 1
+      },
+      {
+        "t": 29.04,
+        "err": 3,
+        "extrap": 1
+      },
+      {
+        "t": 25.1,
+        "err": 2.6,
+        "extrap": 1
+      },
+      {
+        "t": 32.81,
+        "err": 2.6,
+        "extrap": 1
+      },
+      {
+        "t": 21.54,
+        "err": 2.5,
+        "extrap": 1
+      }
+    ],
+    "incluyendoCapturas": {
+      "n": 293,
+      "p50": 0.5224162253120596,
+      "p95": 1.738989937801192,
+      "max": 5.060422932175501
+    }
+  },
+  "beaVeAAna": {
+    "n": 230,
+    "p50": 0.4330829339637009,
+    "p95": 1.5086300547148632,
+    "max": 4.515083957710569,
+    "peores": [
+      {
+        "t": 36.84,
+        "err": 4.5,
+        "extrap": 1
+      },
+      {
+        "t": 31.88,
+        "err": 2.2,
+        "extrap": 1
+      },
+      {
+        "t": 50.09,
+        "err": 2.2,
+        "extrap": 1
+      },
+      {
+        "t": 22.09,
+        "err": 1.9,
+        "extrap": 1
+      },
+      {
+        "t": 22.23,
+        "err": 1.9,
+        "extrap": 1
+      }
+    ],
+    "incluyendoCapturas": {
+      "n": 287,
+      "p50": 0.42931035023585196,
+      "p95": 1.7522700166364058,
+      "max": 11.383607282106237
+    }
+  },
+  "bytes": {
+    "ana": {
+      "in": 125934,
+      "out": 147799
+    },
+    "bea": {
+      "in": 127517,
+      "out": 127578
+    }
+  },
+  "salida": "Ana deja de ver a Bea al cerrar su navegador",
+  "erroresPagina": [],
+  "servidor": [
+    "V10 Club · servidor en http://localhost:8790 (WebSocket en /ws)",
+    "simulador de red: 50 ms ± 10 ms, 2 % retrasados +200 ms (en cada sentido)",
+    "22:22:03 sala PRUEB: entra Ana (#1, puesto 1), 1 jugadores",
+    "22:22:12 sala PRUEB: entra Bea (#2, puesto 2), 2 jugadores",
+    "22:23:15 sala PRUEB: sale Bea, 1 jugadores"
+  ]
+}

@@ -25,6 +25,8 @@ export class CameraRig {
 
   update(dt: number, pos: THREE.Vector3, quat: THREE.Quaternion, speed: number) {
     const cam = this.camera;
+    // Plano cercano según la cámara: lejos del coche, más precisión de profundidad para el paisaje
+    cam.near = this.mode === 'chase' ? 0.5 : 0.08;
     const fwd = this.tmp.set(0, 0, 1).applyQuaternion(quat);
     if (this.mode === 'chase') {
       // Detrás y arriba, con muelle; el rumbo usa solo el plano horizontal

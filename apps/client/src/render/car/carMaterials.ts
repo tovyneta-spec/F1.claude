@@ -3,6 +3,18 @@ import type { Livery } from '@v10/shared';
 import { ATLAS, BODY_Z, POD_Z, bodySection, podSection } from './carGeometry';
 import { sectionPoint, type Section } from './loft';
 
+// Reflejo anisótropo (carbono): donde las UV no varían en pantalla, la tangente es nula y three divide
+// por cero o normaliza un vector cero → NaN, que el bloom extiende en rectángulos negros. Se protegen
+// los dos sitios (luz directa y reflejo del entorno).
+function patchChunk(name: string, from: string, to: string) {
+  const chunk = THREE.ShaderChunk as unknown as Record<string, string>;
+  if (!chunk[name].includes(from)) throw new Error(`El sombreador ${name} de three ha cambiado: revisar el arreglo de NaN`);
+  chunk[name] = chunk[name].replace(from, to);
+}
+patchChunk('envmap_physical_pars_fragment', 'bentNormal = normalize( cross( bentNormal, bitangent ) );',
+  'bentNormal = cross( bentNormal, bitangent ); float bnLen = length( bentNormal ); bentNormal = bnLen > 1e-6 ? bentNormal / bnLen : normal;');
+patchChunk('lights_physical_pars_fragment', 'float w2 = a2 / v2;', 'float w2 = a2 / max( v2, a2 * a2 );');
+
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 function canvas(w: number, h: number) {
