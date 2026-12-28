@@ -56,6 +56,8 @@ export interface CarState {
 }
 
 export const MSG_STATE = 1;
+/** Bits 0-1 de `flags`: contador de recolocaciones (cambia → el rival salta). */
+export const FLAG_TELEPORT_MASK = 0b11;
 export const STATE_BYTES = 73;
 
 export function newCarState(): CarState {

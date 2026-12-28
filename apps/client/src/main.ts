@@ -63,11 +63,13 @@ let acc = 0;
 let last = performance.now();
 let simTime = 0;
 let drsArmed = false;
+let simClock = NaN; // hora (servidor, ms) del último paso de física
 
 function respawn() {
   track.project(car.pos.x, car.pos.z, proj, proj.i);
   const p = track.pointAt(proj.s);
   car.reset(p.pos.x, p.pos.z, p.yaw, track);
+  net?.markTeleport();
   keyboard.reset();
   hud.toast('De vuelta a la pista');
 }
@@ -79,13 +81,15 @@ const pilot = params.get('auto') ? new AutoPilot(track, profile, Number(params.g
 function placeOnGrid(slot: number) {
   const p = track.pointAt(track.meta.gridStart - slot * 8, slot % 2 === 0 ? -2.2 : 2.2);
   car.reset(p.pos.x, p.pos.z, p.yaw, track);
+  net?.markTeleport();
   car.setTyreTemp(85);
   keyboard.reset();
 }
 
 // ?wait=1: el piloto automático espera a la señal de salida (prueba E2E con dos navegadores)
 let go = !params.has('wait');
-function startTest() { if (net && net.slot >= 0) placeOnGrid(net.slot); go = true; }
+if (!go) car.allowReverse = false; // esperando con el freno pisado: sin marcha atrás automática
+function startTest() { if (net && net.slot >= 0) placeOnGrid(net.slot); go = true; car.allowReverse = true; }
 
 // Registro para la prueba E2E de red (?rec=1)
 const rec = params.get('rec') ? { own: [] as number[][], seen: [] as number[][] } : null;
@@ -133,8 +137,11 @@ function physicsStep(stepServerTime: number) {
 const pos = new V3(), quat = new Quat();
 const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion();
 
-function frame(now: number) {
+function frame() {
   requestAnimationFrame(frame);
+  // Un solo reloj (performance.now) para la física y su hora de servidor; la marca
+  // de requestAnimationFrame puede ir muy por detrás en un fotograma lento.
+  const now = performance.now();
   // Tras un tirón, la física se pone al día hasta 250 ms (en online el tiempo no se para)
   const dt = Math.min(params.get('fast') ? 5 : 0.25, (now - last) / 1000);
   last = now;
@@ -156,10 +163,18 @@ function frame(now: number) {
     const maxSteps = params.get('fast') ? 600 : 30;
     const n = Math.min(maxSteps, Math.floor(acc / DT));
     // Hora (servidor) de cada paso: los pasos de este fotograma acaban "ahora" menos lo que sobra
-    const serverNow = net ? net.clock.now() : performance.timeOrigin + now;
-    let stepTime = serverNow - (acc - n * DT) * 1000 - n * DT * 1000;
-    for (let k = 0; k < n; k++) { stepTime += DT * 1000; physicsStep(stepTime); }
-    acc = n === maxSteps ? 0 : acc - n * DT;
+    // Reloj de simulación en hora del servidor: avanza 1/120 s exactos por paso
+    // (así posiciones, velocidades y tiempos cuadran) y se alinea suavemente con
+    // el reloj del servidor; si se desvía más de 250 ms, se reengancha de golpe.
+    const target = (net ? net.clock.now() : performance.timeOrigin + performance.now()) - (acc - n * DT) * 1000;
+    const startT = simClock + n * DT * 1000;
+    const drift = target - startT;
+    let steps = n;
+    if (!Number.isFinite(simClock) || drift > 250) simClock = target - n * DT * 1000; // atrasado: salta adelante
+    else if (drift < -250) steps = 0; // adelantado: espera (el tiempo nunca va hacia atrás)
+    else simClock += Math.max(-2, Math.min(2, drift * 0.1));
+    for (let k = 0; k < steps; k++) { simClock += DT * 1000; physicsStep(simClock); }
+    acc = n === maxSteps || steps === 0 ? 0 : acc - n * DT;
   }
   car.interpolate(pause.visible ? 1 : acc / DT, pos, quat);
   tPos.set(pos.x, pos.y, pos.z);

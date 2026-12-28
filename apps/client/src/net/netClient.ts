@@ -1,5 +1,5 @@
 import {
-  SnapshotBuffer, decodeState, encodeState, newCarState,
+  SnapshotBuffer, decodeState, encodeState, newCarState, FLAG_TELEPORT_MASK,
   PROTOCOL_VERSION, STATE_RATE_HZ, STATE_BYTES, type PlayerInfo, type ServerMsg, type CarState,
 } from '@v10/shared';
 import type { Vehicle } from '@v10/physics';
@@ -42,6 +42,7 @@ export class NetClient {
   private readonly rx: CarState = newCarState();
   private readonly txBuf = new ArrayBuffer(STATE_BYTES);
   private lastSend = -Infinity;
+  private teleports = 0;
 
   constructor(readonly room: string, private name: string, netsimSpec?: string | null) {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -105,6 +106,9 @@ export class NetClient {
     }
   }
 
+  /** El coche se ha recolocado (volver a pista, parrilla): los rivales deben saltar, no deslizarse. */
+  markTeleport() { this.teleports = (this.teleports + 1) & FLAG_TELEPORT_MASK; this.lastSend = -Infinity; }
+
   /** Envía el estado del coche (como mucho a 30 Hz). `time` en reloj del servidor. */
   maybeSendState(car: Vehicle, time: number): void {
     if (this.status !== 'online' || !this.clock.synced) return;
@@ -119,6 +123,7 @@ export class NetClient {
     s.wx = car.angVel.x; s.wy = car.angVel.y; s.wz = car.angVel.z;
     s.steer = car.telemetry.steer; s.rpm = car.telemetry.rpm; s.gear = car.gear;
     s.throttle = car.telemetry.throttleEff; s.brake = car.telemetry.brake; s.drs = car.drsPos;
+    s.flags = (s.flags & ~FLAG_TELEPORT_MASK) | this.teleports;
     for (let k = 0; k < 4; k++) { const w = car.wheels[k]; s.comp[k] = w.contact ? w.compression : 0; s.disc[k] = w.discTemp; }
     this.send(encodeState(s, this.txBuf.slice(0)));
   }

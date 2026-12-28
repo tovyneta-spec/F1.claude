@@ -5,18 +5,45 @@ import { asphaltTexture, curbTexture, grassTexture, gravelTexture } from './text
 
 const LIFT = 0.015; // separación visual sobre la superficie física
 
+const proj = { i: 0, s: 0, d: 0, dist: 0 };
+/** ¿El punto a `d` metros del eje en el índice `i` pertenece a ese tramo (y no a otro más cercano)? */
+function ownsAt(track: Track, i: number, d: number): boolean {
+  const x = track.px[i] + track.tz[i] * d, z = track.pz[i] - track.tx[i] * d;
+  track.project(x, z, proj);
+  let ds = Math.abs(track.s[proj.i] - track.s[i]);
+  ds = Math.min(ds, track.length - ds);
+  return ds < Math.abs(d) + 15;
+}
+
 /** Construye una tira a lo largo de la pista entre dos desplazamientos laterales. */
 function strip(track: Track, d0: (i: number) => number, d1: (i: number) => number, include: (i: number) => boolean, lift: number, vScale: number, uWidth?: number) {
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const smp = newSample();
   const n = track.n;
+  const owns = (i: number, d: number) => ownsAt(track, i, d);
   let prevOk = false, base = 0;
   for (let k = 0; k <= n; k++) {
     const i = k % n;
     const ok = include(i);
     if (ok) {
       const lx = track.tz[i], lz = -track.tx[i];
-      for (const [side, d] of [[0, d0(i)], [1, d1(i)]] as const) {
+      // En el interior de una curva cerrada, un desplazamiento mayor que el radio
+      // cruza el centro de la curva y los triángulos se solapan en abanico: se
+      // limita al 90 % del radio (la superficie física no cambia).
+      // Además, donde dos tramos del circuito pasan cerca (la horquilla), cada
+      // margen se recorta para no invadir el del otro tramo: si no, los dos se
+      // cruzan a alturas distintas y se ven a trozos.
+      const kap = track.curvature[i];
+      const lim = (d: number) => {
+        if (d * kap > 0) d = Math.sign(d) * Math.min(Math.abs(d), 0.9 / Math.abs(kap));
+        if (!owns(i, d)) {
+          let lo = 0, hi = d;
+          for (let it = 0; it < 12; it++) { const m = (lo + hi) / 2; if (owns(i, m)) lo = m; else hi = m; }
+          d = lo;
+        }
+        return d;
+      };
+      for (const [side, d] of [[0, lim(d0(i))], [1, lim(d1(i))]] as const) {
         const x = track.px[i] + lx * d, z = track.pz[i] + lz * d;
         track.sample(x, z, smp);
         pos.push(x, smp.height + lift, z);
@@ -65,10 +92,14 @@ export function buildTrackMeshes(track: Track): THREE.Group {
     group.add(m);
   }
 
+  // Los márgenes se dibujan siempre por encima del terreno (que es una malla
+  // gruesa y suavizada y, si no, asoma a trozos donde dos tramos se acercan).
+  const over = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 };
+  const terrainMat = new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1 });
   const mats: Record<string, THREE.Material> = {
-    grass: new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1 }),
-    gravel: new THREE.MeshStandardMaterial({ map: gravelTexture(), roughness: 1 }),
-    asphalt: new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.95, color: 0xb8b8b8 }),
+    grass: new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1, ...over }),
+    gravel: new THREE.MeshStandardMaterial({ map: gravelTexture(), roughness: 1, ...over }),
+    asphalt: new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.95, color: 0xb8b8b8, ...over }),
     curb: curbMat,
   };
   for (const s of [-1, 1]) {
@@ -79,7 +110,7 @@ export function buildTrackMeshes(track: Track): THREE.Group {
     }
   }
 
-  group.add(buildTerrain(track, mats.grass));
+  group.add(buildTerrain(track, terrainMat));
   return group;
 }
 
@@ -94,11 +125,17 @@ function buildTerrain(track: Track, mat: THREE.Material): THREE.Mesh {
   minX -= M; maxX += M; minZ -= M; maxZ += M;
   const nx = Math.ceil((maxX - minX) / step) + 1, nz = Math.ceil((maxZ - minZ) / step) + 1;
   const h = new Float32Array(nx * nz);
+  const near = new Uint8Array(nx * nz);
   const smp = newSample();
+  const q = { i: 0, s: 0, d: 0, dist: 0 };
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    track.sample(minX + i * step, minZ + j * step, smp);
+    const x = minX + i * step, z = minZ + j * step;
+    track.sample(x, z, smp);
     h[j * nx + i] = smp.height;
+    track.project(x, z, q);
+    near[j * nx + i] = q.dist <= track.edge(q.i) + 2 * step ? 1 : 0;
   }
+  const raw = h.slice();
   // Suavizado para eliminar pliegues entre tramos del circuito
   for (let pass = 0; pass < 3; pass++) {
     const t = h.slice();
@@ -106,6 +143,16 @@ function buildTerrain(track: Track, mat: THREE.Material): THREE.Mesh {
       const k = j * nx + i;
       h[k] = (t[k] * 4 + t[k - 1] + t[k + 1] + t[k - nx] + t[k + nx]) / 8;
     }
+  }
+  // Junto a la pista el terreno queda por debajo de la superficie más baja de
+  // alrededor: donde dos tramos a distinta altura pasan cerca (la horquilla),
+  // el suavizado lo subiría por encima del margen del tramo bajo.
+  for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const k = j * nx + i;
+    if (!near[k]) continue;
+    let lo = Infinity;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) lo = Math.min(lo, raw[k + dj * nx + di]);
+    h[k] = Math.min(h[k], lo - 0.2);
   }
   const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {

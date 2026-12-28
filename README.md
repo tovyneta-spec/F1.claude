@@ -8,8 +8,9 @@ Uso privado. Repositorio de trabajo: `f1.claude`.
 | Fase | Contenido | Estado |
 |---|---|---|
 | 1 | Plan técnico ([docs/PLAN.md](docs/PLAN.md)) | Aprobada |
-| 2 | Físicas, pista de pruebas, teclado y telemetría ([docs/FASE2.md](docs/FASE2.md)) | Pendiente de visto bueno |
-| 3-9 | Red, coche definitivo, circuito, HUD/sonido, online, bots, publicación | — |
+| 2 | Físicas, pista de pruebas, teclado y telemetría ([docs/FASE2.md](docs/FASE2.md)) | Aprobada |
+| 3 | Prueba mínima de red: dos coches en dos navegadores ([docs/FASE3.md](docs/FASE3.md)) | Pendiente de visto bueno |
+| 4-9 | Coche definitivo, circuito, HUD/sonido, salas online, bots, publicación | — |
 
 ## Requisitos
 
@@ -25,10 +26,31 @@ npm install
 npm run dev
 ```
 
-Abre http://localhost:5173 en Chrome o Safari.
+Arranca el servidor de juego (puerto 8787) y la web (puerto 5173). Abre
+http://localhost:5173 en Chrome o Safari.
 
 - `?auto=1`: el coche lo conduce un piloto automático (pruebas y capturas).
 - `?auto=1&pace=0.98`: piloto automático más rápido.
+
+### Correr con otra persona (fase 3)
+
+1. Pausa (Esc) → **Crear sala**: la dirección pasa a `…/#/sala/ABCDE`.
+2. **Copiar enlace** y abrirlo en otro navegador (u otro ordenador de la misma red,
+   cambiando `localhost` por la IP del equipo que ejecuta `npm run dev`).
+3. Cada uno ve el coche del otro; los coches chocan entre sí.
+
+Para probar con mala conexión: `?netsim=50,10,2,200` en la dirección del navegador
+(50 ms ± 10 ms por sentido, 2 % de mensajes retrasados 200 ms más), o
+`NETSIM=50,10,2,200 npm run server` para aplicarlo en el servidor a todos.
+
+Versión de producción (web compilada servida por el propio servidor, puerto 8787):
+
+```bash
+npm start
+```
+
+Jugar con alguien de fuera de casa necesita el servidor publicado en internet,
+que es la fase 9.
 
 ## Tests
 
@@ -37,7 +59,19 @@ npm test
 ```
 
 Incluyen los seis valores de referencia del coche (±10 %), estabilidad numérica,
-una vuelta con piloto automático y una vuelta conduciendo solo con teclas digitales.
+una vuelta con piloto automático, una vuelta conduciendo solo con teclas digitales,
+y la red: protocolo, reloj, red simulada, interpolación, choques y servidor real.
+
+Prueba de punta a punta con dos navegadores reales (compila la web, arranca el
+servidor con red simulada de 100 ms y 2 %, y compara lo que ve cada uno):
+
+```bash
+npm run build
+```
+
+```bash
+node tools/e2e/net2.cjs e2e-out 45
+```
 
 ## Controles (por defecto, reconfigurables en la pausa)
 
@@ -59,8 +93,10 @@ una vuelta con piloto automático y una vuelta conduciendo solo con teclas digit
 config/car.config.ts   ← todos los parámetros del coche
 packages/physics       ← modelo de vehículo (TS puro, sin navegador)
 packages/track         ← circuito, superficie, cronometraje, perfil de velocidad
-packages/shared        ← matemáticas
+packages/shared        ← matemáticas y red (protocolo, reloj, red simulada, búfer de rivales)
 apps/client            ← juego en el navegador (Vite + Three.js)
+apps/server            ← servidor de salas (Node + WebSocket)
 tests/                 ← Vitest
 tools/screens          ← capturas automáticas con Playwright
+tools/e2e              ← prueba de red con dos navegadores
 ```

@@ -34,7 +34,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return page;
   };
   // Captura a 1280×720 (más lento en render por software) y vuelta a la ventana pequeña
-  const shot = async (p, file) => { await p.setViewportSize({ width: 1280, height: 720 }); await sleep(900); await p.screenshot({ path: file }); await p.setViewportSize({ width: 480, height: 270 }); };
+  // Mientras se captura, el navegador se congela varios segundos (render por software): se anota para separar esos datos
+  const shotWindows = [];
+  const shot = async (p, file) => { const t = Date.now(); await p.setViewportSize({ width: 1280, height: 720 }); await sleep(900); await p.screenshot({ path: file }); await p.setViewportSize({ width: 480, height: 270 }); shotWindows.push([t - 300, Date.now() + 2500]); };
   const A = await open('nombre=Ana&pace=0.9&line=-2.5');
   await sleep(1500);
   const B = await open('nombre=Bea&pace=0.95&line=2.5');
@@ -78,12 +80,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const a = own[lo], b = own[hi], u = (t - a[0]) / (b[0] - a[0]);
       return [a[1] + (b[1] - a[1]) * u, a[3] + (b[3] - a[3]) * u];
     };
-    const e = [], worst = [];
+    const e = [], eAll = [], worst = [];
     const t0 = viewer.rec.seen[0]?.[0] ?? 0;
-    for (const s of viewer.rec.seen) { const p = at(s[0]); if (p) { const d = Math.hypot(s[2] - p[0], s[4] - p[1]); e.push(d); worst.push({ t: +((s[0] - t0) / 1000).toFixed(2), err: +d.toFixed(1), extrap: s[5] }); } }
-    e.sort((x, y) => x - y);
+    const inShot = (t) => shotWindows.some(([a, b]) => t >= a && t <= b);
+    for (const s of viewer.rec.seen) {
+      const p = at(s[0]); if (!p) continue;
+      const d = Math.hypot(s[2] - p[0], s[4] - p[1]);
+      eAll.push(d);
+      if (inShot(s[0])) continue;
+      e.push(d); worst.push({ t: +((s[0] - t0) / 1000).toFixed(2), err: +d.toFixed(1), extrap: s[5] });
+    }
+    const st = (a) => { a.sort((x, y) => x - y); return { n: a.length, p50: a[a.length >> 1], p95: a[Math.floor(a.length * 0.95)], max: a[a.length - 1] }; };
     worst.sort((x, y) => y.err - x.err);
-    return { n: e.length, p50: e[e.length >> 1], p95: e[Math.floor(e.length * 0.95)], max: e[e.length - 1], peores: worst.slice(0, 5) };
+    return { ...st(e), peores: worst.slice(0, 5), incluyendoCapturas: st(eAll) };
   };
   const ab = compare(ra, rb), ba = compare(rb, ra);
   const fps = async (p) => p.evaluate(() => new Promise((res) => { let n = 0; const t = performance.now(); const f = () => { n++; if (performance.now() - t < 2000) requestAnimationFrame(f); else res(n / 2); }; requestAnimationFrame(f); }));

@@ -1,5 +1,5 @@
 import { V3, Quat } from '../math';
-import { type CarState, newCarState, STATE_RATE_HZ } from './protocol';
+import { type CarState, newCarState, STATE_RATE_HZ, FLAG_TELEPORT_MASK } from './protocol';
 
 /** Pose y estado visual de un coche remoto en un instante. */
 export interface RemoteSample {
@@ -73,8 +73,18 @@ export class SnapshotBuffer {
   /** Estadística: muestras pedidas y cuántas fueron extrapoladas. */
   samples = 0;
   extrapolated = 0;
+  teleports = 0;
 
   push(s: CarState, arrivalServerTime: number): void {
+    // Recolocación (volver a pista, parrilla): se descarta lo anterior y se salta
+    const prev = this.snaps[this.snaps.length - 1];
+    if (prev && (prev.flags & FLAG_TELEPORT_MASK) !== (s.flags & FLAG_TELEPORT_MASK) && s.time > prev.time) {
+      this.snaps.length = 0;
+      this.lastT = null;
+      this.offPos.set(0, 0, 0);
+      this.offQuat.set(0, 0, 0, 1);
+      this.teleports++;
+    }
     const last = this.snaps[this.snaps.length - 1];
     if (last && s.time <= last.time) {
       if (s.time === last.time) return; // duplicado

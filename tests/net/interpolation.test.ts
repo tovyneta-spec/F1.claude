@@ -71,3 +71,14 @@ test('rival dibujado en el presente: error pequeño y sin saltos', () => {
   expect(max).toBeLessThan(4);
   expect(maxJump).toBeLessThan(0.6);
 });
+
+test('recolocación (volver a pista): el rival salta al sitio nuevo, sin deslizarse', () => {
+  const buf = new SnapshotBuffer();
+  const out = newRemoteSample();
+  const mk = (t: number, z: number, flags: number) => { const s = newCarState(); Object.assign(s, { time: t, pz: z, vz: 50, flags }); return s; };
+  for (let k = 0; k < 10; k++) { buf.push(mk(1000 + k * 33, k * 1.65, 0), 1100 + k * 33); buf.sample(1100 + k * 33, 33, out); }
+  buf.push(mk(1000 + 10 * 33, 500, 1), 1100 + 10 * 33); // recolocado 500 m más allá
+  buf.sample(1100 + 10 * 33, 16, out);
+  expect(buf.teleports).toBe(1);
+  expect(Math.abs(out.pos.z - 500)).toBeLessThan(6); // en el sitio nuevo (más la extrapolación de 100 ms)
+});
