@@ -43,10 +43,11 @@ Para probar con mala conexión: `?netsim=50,10,2,200` en la dirección del naveg
 (50 ms ± 10 ms por sentido, 2 % de mensajes retrasados 200 ms más), o
 `NETSIM=50,10,2,200 npm run server` para aplicarlo en el servidor a todos.
 
-Versión de producción (web compilada servida por el propio servidor, puerto 8787):
+Versión de producción (web compilada servida por el propio servidor, puerto 8787;
+`npm start` solo arranca el servidor, así que antes hay que compilar):
 
 ```bash
-npm start
+npm run prod
 ```
 
 Jugar con alguien de fuera de casa necesita el servidor publicado en internet,
