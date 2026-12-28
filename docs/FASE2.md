@@ -117,3 +117,19 @@ sensación de conducción con tu teclado solo se pueden validar en tu ordenador:
 - El coche provisional es de cajas a propósito. El coche procedural, las 10
   decoraciones y los 3 niveles de detalle son la fase 4.
 - En parrilla se bloqueará la marcha atrás automática (`allowReverse = false`).
+
+## Capturas
+
+Hechas con render por software (sin tarjeta gráfica), con el piloto automático
+(`?auto=1`) para llegar a cada curva.
+
+| | |
+|---|---|
+| ![Parrilla](capturas/fase2/01-parrilla.jpg) | ![Telemetría](capturas/fase2/03-telemetria.jpg) |
+| Salida, cámara exterior | Telemetría (T) a 212 km/h |
+| ![Frenada](capturas/fase2/a-frenada-horquilla.jpg) | ![Horquilla](capturas/fase2/b-horquilla.jpg) |
+| Llegando a la horquilla a 283 km/h | Horquilla con grava, 61 km/h |
+| ![Chicane](capturas/fase2/c-chicane.jpg) | ![Peraltada](capturas/fase2/d-peraltada.jpg) |
+| Chicane | Curva peraltada, cámara onboard, 2,9 g |
+| ![Cockpit](capturas/fase2/e-curva-media-cockpit.jpg) | ![Pausa](capturas/fase2/06-pausa.jpg) |
+| Cámara cockpit | Pausa: ayudas, compuesto y teclas |
