@@ -107,13 +107,18 @@ describe('teclado', () => {
 describe('arquitectura', () => {
   test('física y pista no dependen de Three.js ni del navegador', () => {
     const roots = ['packages/physics/src', 'packages/track/src', 'packages/shared/src'];
-    const bad = /from ['"]three|\bwindow\.|\bdocument\.|requestAnimationFrame|performance\.now/;
+    const bad = /from ['"]three|\bwindow\.|\bdocument\.|requestAnimationFrame|performance\.now|apps\/client/;
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
+    let n = 0;
     for (const r of roots) {
-      for (const f of readdirSync(r)) {
-        const src = readFileSync(join(r, f), 'utf8');
-        expect(bad.test(src), `${r}/${f}`).toBe(false);
+      for (const f of walk(r)) {
+        expect(bad.test(readFileSync(f, 'utf8')), f).toBe(false);
+        n++;
       }
     }
+    expect(n).toBeGreaterThan(15);
+    // El servidor no usa nada del cliente ni de Three.js
+    for (const f of walk('apps/server/src')) expect(/from ['"](three|[^'"]*client)/.test(readFileSync(f, 'utf8')), f).toBe(false);
   });
 });
 

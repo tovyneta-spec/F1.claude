@@ -24,6 +24,7 @@ export class V3 {
 
 export class Quat {
   constructor(public x = 0, public y = 0, public z = 0, public w = 1) {}
+  set(x: number, y: number, z: number, w: number): this { this.x = x; this.y = y; this.z = z; this.w = w; return this; }
   copy(q: Quat): this { this.x = q.x; this.y = q.y; this.z = q.z; this.w = q.w; return this; }
   clone(): Quat { return new Quat(this.x, this.y, this.z, this.w); }
   normalize(): this {
@@ -63,6 +64,16 @@ export class Quat {
     this.w += -hx * x - hy * y - hz * z;
     return this.normalize();
   }
+  /** this = a · b (primero b, luego a). */
+  multiply(a: Quat, b: Quat): this {
+    const x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y;
+    const y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x;
+    const z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w;
+    const w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z;
+    this.x = x; this.y = y; this.z = z; this.w = w;
+    return this;
+  }
+  conjugate(): this { this.x = -this.x; this.y = -this.y; this.z = -this.z; return this; }
   slerp(b: Quat, t: number): this {
     let cos = this.x * b.x + this.y * b.y + this.z * b.z + this.w * b.w;
     let bx = b.x, by = b.y, bz = b.z, bw = b.w;

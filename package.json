@@ -2,10 +2,15 @@
   "name": "f1.claude",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "npm run dev -w @v10/client",
+    "dev": "node tools/dev.mjs",
     "build": "npm run build -w @v10/client",
+    "start": "npm run build && npm run start -w @v10/server",
+    "server": "npm run start -w @v10/server",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

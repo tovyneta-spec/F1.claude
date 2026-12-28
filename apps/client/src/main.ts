@@ -11,7 +11,11 @@ import { ProvisionalCar } from './render/provisionalCar';
 import { CameraRig, CAMERA_NAMES } from './render/cameras';
 import { Hud } from './ui/hud';
 import { Telemetry } from './ui/telemetry';
-import { PauseMenu } from './ui/pause';
+import { PauseMenu, NAME_KEY } from './ui/pause';
+import { NetPanel } from './ui/netPanel';
+import { NetClient } from './net/netClient';
+import { RemoteCars } from './net/remoteCars';
+import { ROOM_CODE_RE } from '@v10/shared';
 
 const DT = 1 / 120;
 const app = document.getElementById('app')!;
@@ -31,6 +35,15 @@ car.reset(grid.pos.x, grid.pos.z, grid.yaw, track);
 car.setTyreTemp(85); // calentadores
 const carView = new ProvisionalCar(car);
 env.scene.add(carView.root);
+const carVisual = { wheels: car.wheels, get drsPos() { return car.drsPos; }, get brake() { return car.telemetry.brake; } };
+
+// ── Red (fase 3): #/sala/ABCDE entra en una sala ─────────────────────────
+const params = new URLSearchParams(location.search);
+const roomMatch = /^#\/sala\/([A-Za-z]{5})$/.exec(location.hash);
+const room = roomMatch && ROOM_CODE_RE.test(roomMatch[1].toUpperCase()) ? roomMatch[1].toUpperCase() : null;
+window.addEventListener('hashchange', () => location.reload());
+const net = room ? new NetClient(room, params.get('nombre') ?? localStorage.getItem(NAME_KEY) ?? '', params.get('netsim')) : null;
+const remotes = net ? new RemoteCars(env.scene, car, net) : null;
 
 // ── Interfaz ─────────────────────────────────────────────────────────────
 const input = new Input();
@@ -39,7 +52,8 @@ const rig = new CameraRig();
 const hud = new Hud(app);
 const tele = new Telemetry(app, car);
 const state = { line: true };
-const pause = new PauseMenu(app, input, car, state, () => {});
+const pause = new PauseMenu(app, input, car, state, () => {}, room);
+const netPanel = net && remotes ? new NetPanel(app, net, remotes) : null;
 const timer = new LapTimer(track);
 
 const vin: VehicleInput = { steer: 0, throttle: 0, brake: 0 };
@@ -58,13 +72,34 @@ function respawn() {
   hud.toast('De vuelta a la pista');
 }
 
-// ?auto=1: piloto automático (pruebas y capturas)
-const params = new URLSearchParams(location.search);
-const pilot = params.get('auto') ? new AutoPilot(track, profile, Number(params.get('pace') ?? 0.94)) : null;
+// ?auto=1: piloto automático (pruebas y capturas); &line=-2.5 desplaza su trazada
+const pilot = params.get('auto') ? new AutoPilot(track, profile, Number(params.get('pace') ?? 0.94), Number(params.get('line') ?? 0)) : null;
 
-function physicsStep() {
+/** Puesto de parrilla: 8 m entre puestos, al tresbolillo. */
+function placeOnGrid(slot: number) {
+  const p = track.pointAt(track.meta.gridStart - slot * 8, slot % 2 === 0 ? -2.2 : 2.2);
+  car.reset(p.pos.x, p.pos.z, p.yaw, track);
+  car.setTyreTemp(85);
+  keyboard.reset();
+}
+
+// ?wait=1: el piloto automático espera a la señal de salida (prueba E2E con dos navegadores)
+let go = !params.has('wait');
+function startTest() { if (net && net.slot >= 0) placeOnGrid(net.slot); go = true; }
+
+// Registro para la prueba E2E de red (?rec=1)
+const rec = params.get('rec') ? { own: [] as number[][], seen: [] as number[][] } : null;
+
+if (net && remotes) {
+  net.onWelcome = (slot) => { placeOnGrid(slot); hud.toast(`Sala ${net.room} · puesto ${slot + 1}`, 2000); };
+  net.onJoin = (p) => { remotes.add(p); if (p.id !== net.myId) hud.toast(`${p.name} ha entrado`, 1800); };
+  net.onLeave = (p) => { remotes.remove(p.id); hud.toast(`${p.name} ha salido`, 1800); };
+}
+
+function physicsStep(stepServerTime: number) {
   const shiftUp = input.consume('shiftUp'), shiftDown = input.consume('shiftDown');
-  if (pilot) pilot.update(car, vin);
+  if (pilot && !go) { vin.steer = 0; vin.throttle = 0; vin.brake = 1; }
+  else if (pilot) pilot.update(car, vin);
   else keyboard.update(DT, { left: input.held('left'), right: input.held('right'), throttle: input.held('throttle'), brake: input.held('brake') }, car.telemetry.speed, vin);
   vin.shiftUp = shiftUp; vin.shiftDown = shiftDown;
   // DRS: en la pista de pruebas, solo dentro de la zona; se cierra al frenar
@@ -75,7 +110,12 @@ function physicsStep() {
   if (vin.brake > 0.05) drsArmed = false;
   car.drsAllowed = inZone;
   vin.drs = drsArmed;
+  remotes?.applyContacts(car, DT, stepServerTime);
   car.step(DT, vin, track);
+  if (net) {
+    net.maybeSendState(car, stepServerTime);
+    if (rec && net.clock.synced) rec.own.push([stepServerTime, car.pos.x, car.pos.y, car.pos.z]);
+  }
   simTime += DT;
   // Límites de pista: las cuatro ruedas fuera de las líneas blancas
   let out = 0;
@@ -112,15 +152,23 @@ function frame(now: number) {
 
   if (!pause.visible) {
     acc += dt;
-    let n = 0;
-    const maxSteps = params.get('fast') ? 80 : 12;
-    while (acc >= DT && n < maxSteps) { physicsStep(); acc -= DT; n++; }
-    if (n === maxSteps) acc = 0;
+    const maxSteps = params.get('fast') ? 600 : 12;
+    const n = Math.min(maxSteps, Math.floor(acc / DT));
+    // Hora (servidor) de cada paso: los pasos de este fotograma acaban "ahora" menos lo que sobra
+    const serverNow = net ? net.clock.now() : performance.timeOrigin + now;
+    let stepTime = serverNow - (acc - n * DT) * 1000 - n * DT * 1000;
+    for (let k = 0; k < n; k++) { stepTime += DT * 1000; physicsStep(stepTime); }
+    acc = n === maxSteps ? 0 : acc - n * DT;
   }
   car.interpolate(pause.visible ? 1 : acc / DT, pos, quat);
   tPos.set(pos.x, pos.y, pos.z);
   tQuat.set(quat.x, quat.y, quat.z, quat.w);
-  carView.update(tPos, tQuat);
+  carView.update(tPos, tQuat, carVisual);
+  if (remotes && net) {
+    remotes.update(dt * 1000);
+    if (rec && net.clock.synced) for (const [id, r] of remotes.remotes) if (r.valid) rec.seen.push([r.renderTime, id, r.sample.pos.x, r.sample.pos.y, r.sample.pos.z, r.sample.extrapolating ? 1 : 0, net.clock.now() - (performance.timeOrigin + performance.now())]);
+    netPanel!.update(now);
+  }
   carView.helmet.visible = rig.mode !== 'cockpit';
   rig.update(dt, tPos, tQuat, Math.abs(car.telemetry.speed));
   env.followShadow(tPos);
@@ -133,4 +181,4 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 // Ganchos para pruebas automáticas (capturas): ?auto=1 conduce con un piloto simple.
-(window as unknown as Record<string, unknown>).__v10 = { car, track, input, timer, rig, tele, state, pause };
+(window as unknown as Record<string, unknown>).__v10 = { car, track, input, timer, rig, tele, state, pause, net, remotes, rec, startTest };

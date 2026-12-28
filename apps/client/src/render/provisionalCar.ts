@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import type { Vehicle } from '@v10/physics';
+
+/** Lo que necesita la vista para animarse (coche local o remoto). */
+export interface CarVisual {
+  wheels: readonly { compression: number; contact: boolean; steerAngle: number; spin: number; discTemp: number }[];
+  drsPos: number;
+  brake: number;
+}
 import { wheelTexture } from './textures';
 
 /**
@@ -18,6 +25,7 @@ export class ProvisionalCar {
   /** El casco se oculta en la cámara cockpit (estamos dentro). */
   helmet!: THREE.Mesh;
 
+  /** `car` solo aporta la geometría (configuración y posición de las ruedas). */
   constructor(private car: Vehicle, color = 0x1f6feb) {
     const cfg = car.cfg;
     const paint = new THREE.MeshPhysicalMaterial({ color, roughness: 0.35, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08 });
@@ -79,22 +87,23 @@ export class ProvisionalCar {
   }
 
   /** Copia el estado interpolado y anima ruedas, suspensión, DRS y luces. */
-  update(pos: THREE.Vector3, quat: THREE.Quaternion) {
+  update(pos: THREE.Vector3, quat: THREE.Quaternion, vis: CarVisual) {
     this.root.position.copy(pos);
     this.root.quaternion.copy(quat);
     const car = this.car;
     const s = car.cfg.suspension;
-    car.wheels.forEach((w, k) => {
+    vis.wheels.forEach((w, k) => {
+      const geo = car.wheels[k];
       const v = this.wheels[k];
       // Posición vertical de la rueda: tope libre menos compresión
       const extra = w.contact ? w.compression : 0;
-      const staticX = (w.front ? car.cfg.mass * 9.81 * car.cfg.frontWeight : car.cfg.mass * 9.81 * (1 - car.cfg.frontWeight)) / 2 / (w.front ? s.front.stiffness : s.rear.stiffness);
+      const staticX = (geo.front ? car.cfg.mass * 9.81 * car.cfg.frontWeight : car.cfg.mass * 9.81 * (1 - car.cfg.frontWeight)) / 2 / (geo.front ? s.front.stiffness : s.rear.stiffness);
       v.pivot.position.y = v.baseY + (extra - staticX);
       v.pivot.rotation.y = w.steerAngle;
       v.spin.rotation.x = w.spin;
       this.discs[k].emissiveIntensity = Math.max(0, Math.min(3, (w.discTemp - 450) / 250));
     });
-    this.drsFlap.rotation.x = -car.drsPos * 0.6;
-    this.brakeLight.emissiveIntensity = car.telemetry.brake > 0.05 ? 4 : 0.6;
+    this.drsFlap.rotation.x = -vis.drsPos * 0.6;
+    this.brakeLight.emissiveIntensity = vis.brake > 0.05 ? 4 : 0.6;
   }
 }

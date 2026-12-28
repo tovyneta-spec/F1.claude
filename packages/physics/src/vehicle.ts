@@ -255,6 +255,10 @@ export class Vehicle {
   private readonly _torque = new V3();
   private readonly _tf = { fx: 0, fy: 0 };
 
+  private readonly extForces: { f: V3; p: V3 }[] = [];
+  /** Fuerza externa (contacto con otro coche) que se aplica en el siguiente paso. */
+  addExternalForce(f: V3, point: V3): void { this.extForces.push({ f: f.clone(), p: point.clone() }); }
+
   private addForceAt(f: V3, point: V3): void {
     this._force.add(f);
     // τ += (p - pos) × f
@@ -291,6 +295,8 @@ export class Vehicle {
     const speedAbs = this.vel.len();
     this._force.set(0, -cfg.mass * G, 0);
     this._torque.set(0, 0, 0);
+    for (const e of this.extForces) this.addForceAt(e.f, e.p);
+    this.extForces.length = 0;
 
     // ── Entrada: marcha atrás automática intercambia pedales ───────────────
     let throttle = clamp(input.throttle, 0, 1);

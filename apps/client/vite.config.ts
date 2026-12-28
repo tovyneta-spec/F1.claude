@@ -11,6 +11,11 @@ export default defineConfig({
       '@v10/shared': r('../../packages/shared/src/index.ts'),
     },
   },
-  server: { host: true, port: 5173 },
+  server: {
+    host: true,
+    port: 5173,
+    // El WebSocket del juego lo sirve apps/server (puerto 8787)
+    proxy: { '/ws': { target: 'ws://localhost:8787', ws: true } },
+  },
   build: { target: 'es2022', sourcemap: true },
 });

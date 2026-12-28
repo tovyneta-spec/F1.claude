@@ -5,3 +5,4 @@ export * from './vehicle';
 export * from './keyboard';
 export * from './slipstream';
 export * as bench from './bench';
+export * from './contact';

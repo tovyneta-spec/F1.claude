@@ -2,7 +2,17 @@ import { ACTION_LABELS, keyLabel, type Action, type Input } from '../core/input'
 import type { Aids, Vehicle } from '@v10/physics';
 import type { CompoundId } from '../../../../config/car.config';
 
+import { randomRoomCode, ROOM_CODE_RE } from '@v10/shared';
+
 export interface PauseState { line: boolean }
+
+export const NAME_KEY = 'v10club.name.v1';
+
+/** Entra en una sala (o sale con null): cambia la dirección y recarga. */
+export function goToRoom(code: string | null) {
+  location.hash = code ? `#/sala/${code}` : '';
+  location.reload();
+}
 
 /** Pausa provisional con ayudas, compuesto y teclas reconfigurables. */
 export class PauseMenu {
@@ -10,7 +20,7 @@ export class PauseMenu {
   visible = false;
   private waiting: Action | null = null;
 
-  constructor(parent: HTMLElement, private input: Input, private car: Vehicle, private state: PauseState, private onChange: () => void) {
+  constructor(parent: HTMLElement, private input: Input, private car: Vehicle, private state: PauseState, private onChange: () => void, private room: string | null = null) {
     this.root = document.createElement('div');
     this.root.className = 'overlay';
     parent.appendChild(this.root);
@@ -26,7 +36,12 @@ export class PauseMenu {
     this.root.innerHTML = `
       <div class="panel">
         <h2>Pausa</h2>
-        <div style="color:var(--dim);font-size:13px">Pista de pruebas · fase 2 (coche provisional)</div>
+        <div style="color:var(--dim);font-size:13px">Pista de pruebas · prueba de red (coche provisional)</div>
+        <h4>Online</h4>
+        <div class="opt">Tu nombre <input class="btn name" maxlength="20" placeholder="Piloto" value="${(localStorage.getItem(NAME_KEY) ?? '').replace(/"/g, '')}"></div>
+        ${this.room
+          ? `<div class="opt">Sala <b class="mono">${this.room}</b><span class="keys"><button class="btn copy">Copiar enlace</button><button class="btn leave">Salir</button></span></div>`
+          : `<div class="opt">Correr con amigos<span class="keys"><button class="btn create">Crear sala</button><input class="btn code" maxlength="5" placeholder="CÓDIGO" style="width:80px;text-transform:uppercase"><button class="btn join">Entrar</button></span></div>`}
         <h4>Ayudas</h4>
         <div class="opt">ABS ${sw('abs', aids.abs)}</div>
         <div class="opt">Control de tracción ${sw('tc', aids.tc)}</div>
@@ -49,6 +64,17 @@ export class PauseMenu {
       this.onChange();
       this.render();
     }));
+    const q = <T extends HTMLElement>(sel: string) => this.root.querySelector<T>(sel);
+    q<HTMLInputElement>('.name')?.addEventListener('change', (e) => localStorage.setItem(NAME_KEY, (e.target as HTMLInputElement).value.trim().slice(0, 20)));
+    q('.create')?.addEventListener('click', () => goToRoom(randomRoomCode()));
+    q('.join')?.addEventListener('click', () => {
+      const code = (q<HTMLInputElement>('.code')!.value || '').trim().toUpperCase();
+      if (ROOM_CODE_RE.test(code)) goToRoom(code);
+    });
+    q('.leave')?.addEventListener('click', () => goToRoom(null));
+    q('.copy')?.addEventListener('click', (e) => {
+      navigator.clipboard?.writeText(location.href).then(() => { (e.target as HTMLElement).textContent = 'Copiado'; });
+    });
     this.root.querySelector<HTMLSelectElement>('.compound')!.addEventListener('change', (e) => {
       this.car.compound = (e.target as HTMLSelectElement).value as CompoundId;
       this.onChange();
