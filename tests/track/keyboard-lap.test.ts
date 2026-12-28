@@ -31,7 +31,7 @@ test('vuelta completa conduciendo solo con teclas digitales', () => {
     if ((decide -= DT) <= 0) {
       decide = 0.1;
       const v = car.telemetry.speed;
-      const look = 10 + v * 0.5;
+      const look = 8 + v * 0.35;
       const tgt = track.pointAt(pr.s + look);
       const fwd = car.quat.rotate(new V3(0, 0, 1));
       let ang = Math.atan2(tgt.pos.x - car.pos.x, tgt.pos.z - car.pos.z) - Math.atan2(fwd.x, fwd.z);
@@ -39,7 +39,7 @@ test('vuelta completa conduciendo solo con teclas digitales', () => {
       // Pulsa a toques para acercar el giro al que ve necesario (como una persona
       // que mira cómo rota el coche), con reacción de 100 ms.
       const want = Math.atan((2 * carConfig.wheelbase * Math.sin(ang)) / look) / carConfig.steering.maxAngle;
-      keys.left = want > kb.steer + 0.03; keys.right = want < kb.steer - 0.03;
+      keys.left = want > kb.steer + 0.02; keys.right = want < kb.steer - 0.02;
       let vt = Infinity;
       for (let k = 0; k < 10 + (v * v) / 50; k += 4) { const vp = prof[track.pointAt(pr.s + k).i]; vt = Math.min(vt, Math.sqrt(vp * vp + 50 * k)); }
       vt *= 0.85; // un principiante va más despacio

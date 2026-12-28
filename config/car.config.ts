@@ -51,7 +51,7 @@ export const carConfig = {
   },
   tyre: {
     /** μ pico con la carga de referencia (compuesto medio, temperatura óptima). */
-    mu: 1.8,
+    mu: 1.85,
     /**
      * Carga vertical de referencia por rueda (N) para el neumático delantero.
      * El trasero la escala por su anchura: a igual carga trabaja con menos
@@ -71,13 +71,23 @@ export const carConfig = {
     rollingResistance: 0.015,
     thermal: {
       ambient: 25,
-      /** Fracción de la potencia de deslizamiento que calienta el neumático. */
-      heatFraction: 0.06,
+      /** Fracción de la potencia de deslizamiento que se queda en la goma (el resto va al asfalto). */
+      heatFraction: 0.7,
+      /**
+       * Fracción de la energía de rodadura (histéresis de la carcasa, Crr·Fz·v)
+       * que llega a la capa que representa esta temperatura.
+       */
+      hysteresisFraction: 0.5,
       /** Capacidad térmica efectiva de la superficie (J/K). */
       heatCapacity: 9_000,
-      /** Enfriamiento: h = base + perSpeed·v (W/K). */
-      coolBase: 18,
-      coolPerSpeed: 2.2,
+      /**
+       * Enfriamiento: h = base + perSpeed·v (W/K). Calibrado para que a ritmo
+       * de carrera el medio se estabilice en su ventana (≈100 °C), a ritmo
+       * lento quede frío (≈80 °C) y en recta larga apenas cambie.
+       * Test: tests/track/tyre-temp.test.ts.
+       */
+      coolBase: 12,
+      coolPerSpeed: 0.7,
     },
   },
   compounds: {

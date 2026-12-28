@@ -501,8 +501,11 @@ export class Vehicle {
     const R = this.cfg.wheel.radius;
     for (const w of this.wheels) {
       const slipPower = w.contact ? Math.abs(w.fx * (w.omega * R - w.vx)) + Math.abs(w.fy * w.vy) : 0;
+      // Histéresis de la carcasa: la energía de la resistencia a la rodadura
+      // (Crr·Fz·v) se disipa dentro del neumático, flexione o no deslice.
+      const hysteresis = w.contact ? this.cfg.tyre.rollingResistance * w.load * Math.abs(w.vx) : 0;
       const cool = (th.coolBase + th.coolPerSpeed * v) * (w.temp - th.ambient);
-      w.temp += ((th.heatFraction * slipPower - cool) / th.heatCapacity) * dt;
+      w.temp += ((th.heatFraction * slipPower + th.hysteresisFraction * hysteresis - cool) / th.heatCapacity) * dt;
       w.wear = Math.min(1, w.wear + (slipPower * dt * wearRate) / this.cfg.wearEnergy);
       w.spin += w.omega * dt;
       // Discos: se calientan con la potencia de frenada y se enfrían con el aire.
