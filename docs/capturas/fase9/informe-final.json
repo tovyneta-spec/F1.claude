@@ -1,0 +1,108 @@
+{
+  "servidor": "https://gmail--org--5nx6wq6kcsqy.code.run",
+  "vueltas": 5,
+  "bots": 6,
+  "checks": [
+    [
+      "se crea la sala desde el menú, con el nombre puesto",
+      true
+    ],
+    [
+      "4 jugadores y los bots en la sala",
+      true
+    ],
+    [
+      "nadie se desconecta",
+      true
+    ],
+    [
+      "los 10 terminan",
+      true
+    ],
+    [
+      "mismo resultado en los cuatro",
+      true
+    ],
+    [
+      "orden correcto",
+      true
+    ],
+    [
+      "podio 3D y tabla en ese orden",
+      true
+    ],
+    [
+      "vuelta a la sala, sin el podio",
+      true
+    ],
+    [
+      "sin errores en las páginas",
+      true
+    ]
+  ],
+  "resultado": [
+    [
+      "Otto Lindqvist",
+      507.54741883277893,
+      5,
+      0
+    ],
+    [
+      "Ximena Cor",
+      510.29663038253784,
+      5,
+      0
+    ],
+    [
+      "Mei Arakawa",
+      518.6097326278687,
+      5,
+      0
+    ],
+    [
+      "Bea",
+      518.9341950416565,
+      5,
+      0
+    ],
+    [
+      "Bruno Salcedo",
+      519.4223113059998,
+      5,
+      0
+    ],
+    [
+      "Dario Vexler",
+      519.640634059906,
+      5,
+      0
+    ],
+    [
+      "Zoe Ferrán",
+      525.8854739665985,
+      5,
+      0
+    ],
+    [
+      "Ana",
+      540.5172369480133,
+      5,
+      0
+    ],
+    [
+      "Dani",
+      560.9505655765533,
+      5,
+      0
+    ],
+    [
+      "Caro",
+      545.1998229026794,
+      4,
+      0
+    ]
+  ],
+  "log": [
+    ""
+  ]
+}

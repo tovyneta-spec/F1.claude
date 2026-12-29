@@ -12,7 +12,7 @@ import { box } from './track/common';
 export interface Winner { name: string; livery: number }
 
 const at = (x: number, y: number, z: number, rz = 0, rx = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), new THREE.Vector3(1, 1, 1));
-const HEIGHTS = [0.95, 0.65, 0.42], SIDE = [0, -1.65, 1.65];
+const HEIGHTS = [1.05, 0.8, 0.62], SIDE = [0, -1.65, 1.65];
 
 /** Podio en la recta de meta: los tres primeros con su casco, sus coches delante y confeti. */
 export class Podium {

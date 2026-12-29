@@ -40,10 +40,14 @@ nadie se desconecta, que todos ven el mismo resultado y que el podio respeta el 
 node tools/e2e/final.cjs e2e-out local 5 6
 ```
 
-Con la dirección publicada en lugar de `local`, prueba el servidor real.
+Con la dirección publicada en lugar de `local`, prueba el servidor real. Resultado allí, el
+29-12-2026, con 5 vueltas, 4 jugadores (piloto automático) y 6 bots: carrera de 9,5 minutos sin
+desconexiones, los 10 en meta, mismo resultado en los cuatro y podio en orden
+([informe](capturas/fase9/informe-final.json)).
 
 ## Límites
 
 - Publicar una versión nueva reinicia el servidor: corta las carreras en curso y cierra las salas.
 - Las salas viven en la memoria de una sola instancia: el servicio no debe escalarse a dos.
+- Los toques en la salida pueden dejar a un coche parado unos segundos tras un trompo.
 - FPS reales, tacto y sonido solo se pueden juzgar en tus equipos.
