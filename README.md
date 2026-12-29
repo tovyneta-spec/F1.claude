@@ -15,7 +15,7 @@ Uso privado. Repositorio de trabajo: `f1.claude`.
 | 6 | HUD, cámaras, sonido y contrarreloj ([docs/FASE6.md](docs/FASE6.md)) | Aprobada |
 | 7 | Salas y carreras online ([docs/FASE7.md](docs/FASE7.md)) | Aprobada |
 | 8 | Bots ([docs/FASE8.md](docs/FASE8.md)) | Aprobada |
-| 9 | Menús, podio, optimización y publicación ([docs/FASE9.md](docs/FASE9.md)) | Pendiente de visto bueno |
+| 9 | Menús, podio, optimización y publicación ([docs/FASE9.md](docs/FASE9.md)) | Aprobada |
 
 ## Requisitos
 
