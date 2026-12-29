@@ -3,6 +3,8 @@ import type { Vehicle } from '@v10/physics';
 import type { Livery } from '@v10/shared';
 import { buildCarGeometry, buildDriverGeometry, buildWheelGeometry, type CarDims, type CarGeometry, type DriverGeometry, type WheelGeometry, type MatKey } from './carGeometry';
 import { liveryMaterials, sharedMaterials } from './carMaterials';
+import { armMatrix, bakedBody, bakedBrake, bakedMaterials, bakedWheel, shadowBody, type Corner } from './carBaked';
+import type { Quality } from '../environment';
 
 export type CompoundName = 'soft' | 'medium' | 'hard';
 
@@ -43,7 +45,42 @@ export function lodTriangles(d: CarDims): number[] {
 
 interface WheelView { pivot: THREE.Group; spin: THREE.Group; baseY: number; disc: THREE.MeshStandardMaterial; band: THREE.Mesh }
 
-/** Un nivel de detalle completo, con sus partes móviles. */
+/** Distancia (m) a la que entra cada nivel en los rivales (PLAN §5). */
+export const RIVAL_LOD: Record<Quality, [number, number, number]> = { alta: [0, 12, 80], media: [0, 6, 45], baja: [0, 0.01, 16] };
+/** Coche propio: en calidad baja, el modelo completo solo en las cámaras montadas en el coche. */
+export const OWN_LOD: Record<Quality, [number, number, number]> = { alta: [0, 25, 80], media: [0, 25, 80], baja: [0, 4, 80] };
+
+/** Nivel medio (pintura, resto, flap, luz y ruedas) o lejano (una sola malla). */
+class BakedLevel {
+  readonly group = new THREE.Group();
+  readonly wheels: { mesh: THREE.Mesh; baseY: number }[] = [];
+  readonly flap: THREE.Mesh | null = null;
+
+  constructor(readonly car: Vehicle, readonly geo: ReturnType<typeof geometryFor>, readonly livery: Livery, lightMat: THREE.Material, readonly lod: number) {
+    const bm = bakedMaterials(), R = car.cfg.wheel.radius, cg = car.cfg.cgHeight, all = lod === 2;
+    const body = new THREE.Group();
+    body.position.y = -cg;
+    this.group.add(body);
+    const mesh = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D = body, shadow = true) => { const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; parent.add(o); return o; };
+    mesh(bakedBody(geo, livery, car.wheels.map(corner), R, lod, all), bm.body);
+    if (all) return;
+    mesh(geo.car.merged.paint!, liveryMaterials(livery).paint);
+    this.flap = mesh(geo.car.drsFlap, sharedMaterials().carbon);
+    this.flap.position.copy(geo.car.drsPivot);
+    mesh(geo.car.light, lightMat, body, false);
+    for (const w of car.wheels) {
+      const m = mesh(this.wheelGeo(w, 'medium'), bm.wheel, this.group);
+      m.position.set(w.hardpoint.x, R - cg, w.hardpoint.z);
+      m.rotation.order = 'YXZ';
+      this.wheels.push({ mesh: m, baseY: R - cg });
+    }
+  }
+  private wheelGeo(w: Vehicle['wheels'][number], c: CompoundName) { return bakedWheel(w.front ? this.geo.wf : this.geo.wr, this.livery, corner(w), c, this.lod); }
+  setCompound(c: CompoundName) { this.wheels.forEach((w, k) => { w.mesh.geometry = this.wheelGeo(this.car.wheels[k], c); }); }
+}
+const corner = (w: Vehicle['wheels'][number]): Corner => ({ x: w.hardpoint.x, z: w.hardpoint.z, front: w.front, left: w.left });
+
+/** Nivel cercano completo, con sus partes móviles. */
 class Level {
   readonly group = new THREE.Group();
   readonly wheels: WheelView[] = [];
@@ -60,18 +97,23 @@ class Level {
     const body = new THREE.Group();
     body.position.y = -cg; // el origen del coche es el centro de masas
     this.group.add(body);
-    const mesh = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D = body, shadow = true) => {
-      const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.receiveShadow = true; parent.add(o); return o;
+    const mesh = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D = body) => {
+      const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.userData.sinAO = true; parent.add(o); return o;
     };
+    // Sombra y oclusión de la carrocería: una silueta invisible en lugar de cada pieza
+    const bm = bakedMaterials();
+    const shade = new THREE.Mesh(shadowBody(geometryFor(dimsOf(car), 1)), bm.shadow);
+    shade.castShadow = true; shade.userData.proxy = true;
+    body.add(shade);
     for (const [k, g] of Object.entries(geo.car.merged)) mesh(g, mats[k as MatKey]);
     // DRS
     this.flap = mesh(geo.car.drsFlap, sh.carbon);
     this.flap.position.copy(geo.car.drsPivot);
-    this.light = mesh(geo.car.light, lightMat, body, false);
+    this.light = mesh(geo.car.light, lightMat);
     // Suspensión: un brazo instanciado por barra (se recolocan en cada fotograma)
     this.arms = new THREE.InstancedMesh(geo.car.arm, sh.carbon, geo.car.arms.length * 2);
-    this.arms.castShadow = true;
     this.arms.frustumCulled = false;
+    this.arms.userData.sinAO = true;
     body.add(this.arms);
 
     // Piloto y volante
@@ -79,7 +121,7 @@ class Level {
     this.helmet = new THREE.Group();
     this.helmet.position.copy(dr.helmetPos);
     mesh(dr.helmet, lm.helmet, this.helmet);
-    mesh(dr.visor, sh.visor, this.helmet, false);
+    mesh(dr.visor, sh.visor, this.helmet);
     body.add(this.helmet);
     mesh(dr.suit, lm.suit);
     const tilt = new THREE.Group();
@@ -88,9 +130,8 @@ class Level {
     body.add(tilt);
     this.steering = new THREE.Group();
     tilt.add(this.steering);
-    mesh(dr.wheel, sh.carbon, this.steering);
-    mesh(dr.gloves, lm.gloves, this.steering);
-    if (display) mesh(dr.display, display, this.steering, false);
+    for (const o of [mesh(dr.wheel, sh.carbon, this.steering), mesh(dr.gloves, lm.gloves, this.steering)]) o.userData.sinAO = false;
+    if (display) mesh(dr.display, display, this.steering);
 
     // Ruedas
     const R = car.cfg.wheel.radius;
@@ -99,14 +140,14 @@ class Level {
       const pivot = new THREE.Group();
       const spin = new THREE.Group();
       if (!w.left) pivot.scale.x = -1; // reflejo: la cara exterior hacia fuera
-      mesh(wg.tyre, sh.rubber, spin);
-      const band = mesh(wg.band, sh.compound.medium, spin, false);
-      mesh(wg.rim, sh.metal, spin);
-      mesh(wg.cap, lm.accent, spin, false);
+      const tyre = mesh(wg.tyre, sh.rubber, spin);
+      tyre.castShadow = true;
+      const band = mesh(wg.band, sh.compound.medium, spin);
+      tyre.userData.sinAO = mesh(wg.rim, sh.metal, spin).userData.sinAO = false;
+      mesh(wg.cap, lm.accent, spin);
       const disc = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, emissive: 0xff3a00, emissiveIntensity: 0, roughness: 0.6 });
-      mesh(wg.disc, disc, pivot, false);
-      mesh(wg.caliper, sh.caliper, pivot, false);
-      mesh(wg.drum, sh.drum, pivot, false);
+      mesh(wg.disc, disc, pivot);
+      mesh(bakedBrake(wg, w.front), bm.brake, pivot);
       pivot.add(spin);
       const baseY = R - cg;
       pivot.position.set(w.hardpoint.x, baseY, w.hardpoint.z);
@@ -116,24 +157,25 @@ class Level {
   }
 }
 
-const _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
-const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const TAN = Math.tan(THREE.MathUtils.degToRad(31));
 
 /**
  * Coche definitivo, generado por código: carrocería por loft, alerones NACA,
  * halo, suspensión, ruedas de 18", piloto y volante con pantalla.
- * Tres niveles de detalle que elige Three.js según la distancia a la cámara.
+ * Tres niveles de detalle según el tamaño con que se ve (distancia y zoom de la cámara).
  */
 export class CarModel {
   readonly root = new THREE.Group();
   readonly lod = new THREE.LOD();
-  private readonly levels: Level[] = [];
+  private readonly near: Level;
+  private readonly baked: BakedLevel[];
   private readonly lightMat = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff1a1a, emissiveIntensity: 1.2, roughness: 0.4 });
   private readonly display: { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; last: string } | null = null;
   private displayT = 0;
   private compound: CompoundName | null = null;
   /** Casco y visera: se ocultan en la cámara cockpit (estamos dentro). */
-  readonly helmet = { set visible(v: boolean) { for (const l of this.owner.levels) l.helmet.visible = v; }, owner: this as CarModel };
+  readonly helmet = { set visible(v: boolean) { this.owner.near.helmet.visible = v; }, owner: this as CarModel };
 
   /**
    * `car` aporta la geometría (configuración y posición de las ruedas).
@@ -150,14 +192,21 @@ export class CarModel {
     }
     const displayMat = this.display ? new THREE.MeshBasicMaterial({ map: this.display.tex, toneMapped: false }) : null;
     const dist = opts.distances ?? [0, 25, 80];
-    for (let l = 0; l < 3; l++) {
-      const level = new Level(car, geometryFor(d, l), livery, this.lightMat, l === 0 ? displayMat : null, l);
-      this.levels.push(level);
-      this.lod.addLevel(level.group, dist[l]);
-    }
+    this.near = new Level(car, geometryFor(d, 0), livery, this.lightMat, displayMat, 0);
+    this.baked = [1, 2].map((l) => new BakedLevel(car, geometryFor(d, l), livery, this.lightMat, l));
+    [this.near, ...this.baked].forEach((lv, l) => this.lod.addLevel(lv.group, dist[l]));
+    this.lod.update = (camera) => {
+      // Con teleobjetivo (cámara de espectador) un coche lejano se ve grande: cuenta como cercano
+      const zoom = camera instanceof THREE.PerspectiveCamera ? Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / TAN : 1;
+      const m = camera.matrixWorld.elements, seen = _d.setFromMatrixPosition(this.lod.matrixWorld).distanceTo(_a.set(m[12], m[13], m[14])) * zoom;
+      const on = seen < dist[1] ? 0 : seen < dist[2] ? 1 : 2;
+      this.lod.levels.forEach((lv, i) => { lv.object.visible = i === on; });
+      this.level = on;
+    };
     this.root.add(this.lod);
   }
 
+  private level = 0;
   private translucent: THREE.Material | null = null;
   private readonly solid = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   /** Coche translúcido del color dado (rival encima de ti con las colisiones quitadas). */
@@ -171,12 +220,12 @@ export class CarModel {
       return;
     }
     const t = this.translucent = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false });
-    this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { this.solid.set(m, m.material); m.material = t; } });
+    this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.userData.proxy) { this.solid.set(m, m.material); m.material = t; } });
   }
 
   private forced = -1;
   /** Nivel de detalle que se está dibujando. */
-  get currentLevel(): number { return this.forced >= 0 ? this.forced : this.lod.getCurrentLevel(); }
+  get currentLevel(): number { return this.forced >= 0 ? this.forced : this.level; }
 
   /** Fija un nivel de detalle (photobooth); −1 vuelve a elegirlo por distancia. */
   forceLevel(l: number) {
@@ -196,47 +245,39 @@ export class CarModel {
     // Compuesto: color de la banda del flanco
     const comp = vis.compound ?? 'medium';
     const sh = sharedMaterials();
-    for (const lv of this.levels) {
-      if (this.compound !== comp) for (const lev of this.levels) for (const w of lev.wheels) w.band.material = sh.compound[comp];
-      const dy: number[] = [];
+    if (this.compound !== comp) { for (const w of this.near.wheels) w.band.material = sh.compound[comp]; this.baked[0].setCompound(comp); }
+    const dy = vis.wheels.map((w, k) => {
+      const front = car.wheels[k].front;
+      const staticX = (front ? cfg.mass * 9.81 * cfg.frontWeight : cfg.mass * 9.81 * (1 - cfg.frontWeight)) / 2 / (front ? s.front.stiffness : s.rear.stiffness);
+      return (w.contact ? w.compression : 0) - staticX;
+    });
+    // Nivel medio: ruedas y flap
+    const mid = this.baked[0];
+    vis.wheels.forEach((w, k) => { const v = mid.wheels[k]; v.mesh.position.y = v.baseY + dy[k]; v.mesh.rotation.set(w.spin, w.steerAngle, 0); });
+    mid.flap!.rotation.x = vis.drsPos * 0.5;
+    // Nivel cercano: todo lo que se mueve
+    const lv = this.near;
+    if (this.currentLevel === 0) {
       vis.wheels.forEach((w, k) => {
-        const geo = car.wheels[k], v = lv.wheels[k];
-        const extra = w.contact ? w.compression : 0;
-        const staticX = (geo.front ? cfg.mass * 9.81 * cfg.frontWeight : cfg.mass * 9.81 * (1 - cfg.frontWeight)) / 2 / (geo.front ? s.front.stiffness : s.rear.stiffness);
-        dy[k] = extra - staticX;
+        const v = lv.wheels[k];
         v.pivot.position.y = v.baseY + dy[k];
         v.pivot.rotation.y = w.steerAngle;
         v.spin.rotation.x = w.spin;
         v.disc.emissiveIntensity = Math.max(0, Math.min(3, (w.discTemp - 450) / 250));
       });
       // Brazos de suspensión entre el chasis y la rueda
-      const cg = cfg.cgHeight, R = cfg.wheel.radius;
+      const R = cfg.wheel.radius;
       let n = 0;
-      for (const arm of lv.geo.car.arms) {
-        for (const side of [1, -1]) {
-          const k = (arm.front ? 0 : 2) + (side > 0 ? 0 : 1);
-          const wv = lv.wheels[k], wheel = car.wheels[k];
-          _a.set(arm.inner.x * side, arm.inner.y, arm.inner.z);
-          _b.copy(arm.outer);
-          if (arm.steer) _b.applyAxisAngle(_up, vis.wheels[k].steerAngle * side);
-          _b.x *= side;
-          _b.add(_d.set(wheel.hardpoint.x, R + dy[k], wheel.hardpoint.z));
-          void wv;
-          // Base: z a lo largo del brazo, x lo más horizontal posible
-          _d.subVectors(_b, _a);
-          const len = _d.length();
-          _d.divideScalar(len);
-          _x.crossVectors(_up, _d);
-          if (_x.lengthSq() < 1e-6) _x.set(1, 0, 0);
-          _x.normalize();
-          _y.crossVectors(_d, _x);
-          _m.makeBasis(_x, _y, _d.clone().multiplyScalar(len));
-          _m.setPosition(_a.x, _a.y, _a.z);
-          lv.arms.setMatrixAt(n++, _m);
-        }
+      for (const arm of lv.geo.car.arms) for (const side of [1, -1]) {
+        const k = (arm.front ? 0 : 2) + (side > 0 ? 0 : 1), wheel = car.wheels[k];
+        _a.set(arm.inner.x * side, arm.inner.y, arm.inner.z);
+        _b.copy(arm.outer);
+        if (arm.steer) _b.applyAxisAngle(_up, vis.wheels[k].steerAngle * side);
+        _b.x *= side;
+        _b.add(_d.set(wheel.hardpoint.x, R + dy[k], wheel.hardpoint.z));
+        lv.arms.setMatrixAt(n++, armMatrix(_a, _b, _m));
       }
       lv.arms.instanceMatrix.needsUpdate = true;
-      void cg;
       lv.flap.rotation.x = vis.drsPos * 0.5;
       lv.steering.rotation.z = -(vis.wheels[0].steerAngle / cfg.steering.maxAngle) * cfg.steering.wheelLock;
     }

@@ -83,10 +83,15 @@ export class Lobby {
   }
   private option(f: (o: RaceOptions) => void) {
     if (!this.net.isHost || !this.net.state) return;
-    const o = structuredClone(this.net.state.options);
+    const o = structuredClone(this.options(this.net.state));
     f(o);
+    this.draft = { o, until: performance.now() + 1000 };
     this.net.command({ t: 'options', options: o });
+    this.update(this.net.state);
   }
+  /** Opciones a la vista: las recién tocadas, aunque el servidor aún no haya contestado (clics seguidos con latencia). */
+  private options(st: RoomState): RaceOptions { return this.draft && performance.now() < this.draft.until ? this.draft.o : st.options; }
+  private draft: { o: RaceOptions; until: number } | null = null;
 
   update(st: RoomState) {
     this.root.classList.toggle('show', st.phase === 'lobby');
@@ -103,7 +108,7 @@ export class Lobby {
     this.q('.team').textContent = LIVERIES[me.livery].team;
     const taken = new Set(humans.filter((p) => p.id !== me.id).map((p) => p.livery));
     this.root.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b, i) => { b.disabled = taken.has(i); b.className = i === me.livery ? 'on' : ''; });
-    const o = st.options;
+    const o = this.options(st);
     this.q('.who').textContent = host ? '' : '(las elige el anfitrión)';
     this.q('.nlaps').textContent = String(o.laps);
     this.q('.nbots').textContent = String(o.bots);
@@ -128,6 +133,7 @@ export class Lobby {
 
   private showResults(st: RoomState, host: boolean) {
     const rows = st.results ?? [], first = rows[0], fast = Math.min(...rows.map((r) => r.best ?? Infinity));
+    this.results.classList.toggle('podium', first?.time != null);
     this.results.innerHTML = `
       <div class="box narrow">
         <header><div><div class="cap">Resultados · ${st.options.laps} ${st.options.laps === 1 ? 'vuelta' : 'vueltas'}</div><div class="code">${first?.time != null ? `Gana ${esc(first.name)}` : 'Carrera terminada'}</div></div></header>

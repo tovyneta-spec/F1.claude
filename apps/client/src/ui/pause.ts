@@ -2,7 +2,7 @@ import { ACTION_LABELS, keyLabel, type Action, type Input } from '../core/input'
 import type { Aids, Vehicle } from '@v10/physics';
 import type { CompoundId } from '../../../../config/car.config';
 
-import { randomRoomCode, ROOM_CODE_RE, type AidRules } from '@v10/shared';
+import type { AidRules } from '@v10/shared';
 import type { Settings } from '../core/settings';
 import type { Quality } from '../render/environment';
 
@@ -22,98 +22,111 @@ export function goToRoom(code: string | null) {
   location.reload();
 }
 
-/** Pausa y ajustes: gráficos, sonido, ayudas, neumáticos y teclas. */
+type Tab = 'ayudas' | 'graficos' | 'sonido' | 'teclas';
+const TABS: [Tab, string][] = [['ayudas', 'Conducción'], ['graficos', 'Gráficos'], ['sonido', 'Sonido'], ['teclas', 'Teclas']];
+const AID_ROWS: [keyof Aids, string][] = [['abs', 'ABS'], ['tc', 'Control de tracción'], ['esc', 'Control de estabilidad'], ['autoShift', 'Cambio automático']];
+const COMPOUNDS: [CompoundId, string][] = [['soft', 'Blando'], ['medium', 'Medio'], ['hard', 'Duro']];
+
+export interface PauseActions {
+  /** En una sala: salir, terminar la carrera (solo el anfitrión) y ayudas permitidas. */
+  online: { leave(): void; finishRace: (() => void) | null; rules(): AidRules | null } | null;
+  /** En contrarreloj: vuelta lanzada y vuelta al menú. */
+  restart(): void;
+  toMenu: (() => void) | null;
+  /** ¿Se ha abierto desde el menú principal? */
+  fromMenu(): boolean;
+}
+
+/** Pausa y ajustes: conducción, gráficos, sonido y teclas. */
 export class PauseMenu {
   readonly root: HTMLElement;
   visible = false;
+  private tab: Tab = 'ayudas';
   private waiting: Action | null = null;
 
-  constructor(parent: HTMLElement, private input: Input, private car: Vehicle, private settings: Settings, private quality: Quality, private onChange: () => void, private room: string | null = null, private online: { leave(): void; finishRace: (() => void) | null; rules(): AidRules | null } | null = null) {
+  constructor(parent: HTMLElement, private input: Input, private car: Vehicle, private settings: Settings, private quality: Quality, private onChange: () => void, private room: string | null, private actions: PauseActions) {
     this.root = document.createElement('div');
-    this.root.className = 'overlay';
+    this.root.className = 'lobby settings';
     parent.appendChild(this.root);
-    this.render();
   }
 
-  toggle() { this.visible = !this.visible; this.root.classList.toggle('show', this.visible); if (this.visible) this.render(); }
+  toggle() { this.visible = !this.visible; this.root.classList.toggle('show', this.visible); this.waiting = null; if (this.visible) { this.tab = 'ayudas'; this.render(); } }
 
   render() {
-    const aids = this.settings.aids, rules = this.online?.rules() ?? null;
-    const sw = (id: string, on: boolean) => (rules && id in rules && !rules[id as keyof AidRules]
-      ? '<span style="color:var(--dim)">No permitida en esta sala</span>'
-      : `<button class="switch ${on ? 'on' : ''}" data-aid="${id}"></button>`);
-    const actions = Object.keys(ACTION_LABELS) as Action[];
+    const { online, toMenu } = this.actions, fromMenu = this.actions.fromMenu();
     this.root.innerHTML = `
-      <div class="panel">
-        <h2>${this.room ? 'Ajustes' : 'Pausa'}</h2>
-        <h4>Online</h4>
-        ${this.room
-          ? `<div class="opt">Sala <b class="mono">${this.room}</b><span class="keys"><button class="btn copy">Copiar enlace</button>${this.online?.finishRace ? '<button class="btn finish">Terminar carrera</button>' : ''}<button class="btn leave">Salir</button></span></div>`
-          : `<div class="opt">Correr con amigos<span class="keys"><button class="btn create">Crear sala</button><input class="btn code" maxlength="5" placeholder="CÓDIGO" style="width:80px;text-transform:uppercase"><button class="btn join">Entrar</button></span></div>`}
-        <h4>Gráficos</h4>
-        <div class="opt">Calidad <span class="keys"><select class="btn quality">
-          ${([['auto', `Automática (${this.settings.quality === 'auto' ? this.quality : this.settings.autoQuality ?? 'detectar'})`], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']]).map(([v, n]) => `<option value="${v}" ${this.settings.quality === v ? 'selected' : ''}>${n}</option>`).join('')}
-          </select></span></div>
-        <div class="opt">Resolución dinámica ${sw('dynamicRes', this.settings.dynamicRes)}</div>
-        <div class="opt">Prueba de rendimiento (45 s) <button class="btn bench-run">Medir FPS</button></div>
-        <h4>Sonido</h4>
-        ${([['master', 'General'], ['engine', 'Motores'], ['effects', 'Efectos']] as const).map(([k, n]) => `<div class="opt">${n} <input type="range" min="0" max="1" step="0.05" value="${this.settings.volumes[k]}" data-vol="${k}"></div>`).join('')}
-        <h4>Ayudas</h4>
-        <div class="opt">ABS ${sw('abs', aids.abs)}</div>
-        <div class="opt">Control de tracción ${sw('tc', aids.tc)}</div>
-        <div class="opt">Control de estabilidad ${sw('esc', aids.esc)}</div>
-        <div class="opt">Cambio automático ${sw('autoShift', aids.autoShift)}</div>
-        <div class="opt">Trazada con color de frenada ${sw('line', this.settings.line)}</div>
-        ${this.room ? '' : `<div class="opt">Fantasma de tu mejor vuelta ${sw('ghost', this.settings.ghost)}</div>`}
-        <h4>Neumáticos</h4>
-        <div class="opt">Compuesto
-          <select class="btn compound">
-            ${(['soft', 'medium', 'hard'] as CompoundId[]).map((c) => `<option value="${c}" ${this.car.compound === c ? 'selected' : ''}>${{ soft: 'Blando', medium: 'Medio', hard: 'Duro' }[c]}</option>`).join('')}
-          </select></div>
-        <h4>Teclas <button class="btn reset-keys" style="float:right">Restaurar</button></h4>
-        ${actions.map((a) => `<div class="opt">${ACTION_LABELS[a]}<span class="keys">${this.input.keys[a].map((k, i) => `<span class="kbd ${this.waiting === a && i === 0 ? 'wait' : ''}" data-act="${a}">${this.waiting === a && i === 0 ? 'Pulsa…' : keyLabel(k)}</span>`).join('')}</span></div>`).join('')}
-        <div style="margin-top:18px;text-align:right"><button class="btn close">Continuar (Esc)</button></div>
+      <div class="box">
+        <header><div>${this.room ? `<div class="cap">Sala ${this.room}</div>` : ''}<div class="code">${this.room || fromMenu ? 'Ajustes' : 'Pausa'}</div></div><span class="msg"></span>
+          ${this.room ? '<button class="act ghost copy">Copiar enlace</button>' : ''}</header>
+        <div class="split">
+          <nav>${TABS.map(([t, n]) => `<button data-tab="${t}" class="${t === this.tab ? 'on' : ''}">${n}</button>`).join('')}</nav>
+          <div class="pane">${this.pane()}</div>
+        </div>
+        <footer>
+          ${online ? '<button class="act ghost leave">Salir de la sala</button>' : ''}${online?.finishRace ? '<button class="act ghost finish">Terminar carrera</button>' : ''}
+          ${!fromMenu && toMenu ? '<button class="act ghost tomenu">Menú principal</button>' : ''}${!this.room && !fromMenu ? '<button class="act ghost restart">Vuelta lanzada</button>' : ''}
+          <span class="hint"></span><button class="act main close">${fromMenu ? 'Volver' : 'Continuar'}</button>
+        </footer>
       </div>`;
-    this.root.querySelectorAll<HTMLButtonElement>('[data-aid]').forEach((b) => b.addEventListener('click', () => {
-      const id = b.dataset.aid!;
+    this.wire();
+  }
+
+  private pane(): string {
+    const s = this.settings, rules = this.actions.online?.rules() ?? null;
+    const row = (label: string, control: string) => `<div class="row"><span>${label}</span>${control}</div>`;
+    const sw = (id: string, on: boolean) => (rules && id in rules && !rules[id as keyof AidRules]
+      ? '<em>No permitida en esta sala</em>'
+      : `<button class="tog ${on ? 'on' : ''}" data-aid="${id}">${on ? 'Sí' : 'No'}</button>`);
+    const pick = (name: string, opts: [string, string][], value: string) => `<span class="pick">${opts.map(([v, n]) => `<button data-${name}="${v}" class="${v === value ? 'on' : ''}">${n}</button>`).join('')}</span>`;
+    switch (this.tab) {
+      case 'ayudas': return AID_ROWS.map(([k, n]) => row(n, sw(k, s.aids[k]))).join('') + row('Trazada con color de frenada', sw('line', s.line))
+        + (this.room ? '' : row('Fantasma de tu mejor vuelta', sw('ghost', s.ghost))) + row('Neumáticos', pick('compound', COMPOUNDS, this.car.compound));
+      case 'graficos': {
+        const auto = s.quality === 'auto' ? this.quality : s.autoQuality;
+        return row('Calidad', pick('quality', [['auto', 'Automática'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], s.quality)) + (s.quality === 'auto' && auto ? `<p>En este equipo, la automática usa la ${auto}.</p>` : '')
+          + row('Resolución dinámica', sw('dynamicRes', s.dynamicRes)) + (this.room ? '' : row('Prueba de rendimiento, 45 s', '<button class="act bench-run">Medir FPS</button>'))
+          + '<p>Al cambiar la calidad se recarga el juego.</p>';
+      }
+      case 'sonido': return ([['master', 'General'], ['engine', 'Motores'], ['effects', 'Efectos']] as const).map(([k, n]) => row(n, `<input type="range" min="0" max="1" step="0.05" value="${s.volumes[k]}" data-vol="${k}" aria-label="${n}">`)).join('');
+      case 'teclas': return `<div class="keygrid">${(Object.keys(ACTION_LABELS) as Action[]).map((a) => row(ACTION_LABELS[a], `<span class="keys">${this.input.keys[a].map((k, i) => `<button class="kbd ${this.waiting === a && i === 0 ? 'wait' : ''}" data-act="${a}">${this.waiting === a && i === 0 ? 'Pulsa…' : keyLabel(k)}</button>`).join('')}</span>`)).join('')}</div><button class="act ghost reset-keys">Restaurar teclas</button>`;
+    }
+  }
+
+  private wire() {
+    const q = <T extends HTMLElement>(sel: string) => this.root.querySelector<T>(sel);
+    const all = (sel: string, f: (e: HTMLElement) => void) => this.root.querySelectorAll<HTMLElement>(sel).forEach((e) => e.addEventListener('click', () => f(e)));
+    const changed = () => { this.onChange(); this.render(); };
+    all('[data-tab]', (e) => { this.tab = e.dataset.tab as Tab; this.waiting = null; this.render(); });
+    all('[data-aid]', (e) => {
+      const id = e.dataset.aid!;
       if (id === 'line' || id === 'ghost' || id === 'dynamicRes') this.settings[id] = !this.settings[id];
-      else (aids as unknown as Record<string, boolean>)[id] = !(aids as unknown as Record<string, boolean>)[id as keyof Aids];
-      this.onChange();
-      this.render();
-    }));
-    this.root.querySelectorAll<HTMLInputElement>('[data-vol]').forEach((r) => r.addEventListener('input', () => {
-      this.settings.volumes[r.dataset.vol as keyof Settings['volumes']] = Number(r.value);
-      this.onChange();
-    }));
-    this.root.querySelector('.quality')!.addEventListener('change', (e) => {
-      this.settings.quality = (e.target as HTMLSelectElement).value as Settings['quality'];
+      else this.settings.aids[id as keyof Aids] = !this.settings.aids[id as keyof Aids];
+      changed();
+    });
+    all('[data-compound]', (e) => { this.car.compound = e.dataset.compound as CompoundId; changed(); });
+    all('[data-quality]', (e) => {
+      this.settings.quality = e.dataset.quality as Settings['quality'];
       this.settings.autoQuality = null;
       this.onChange();
       reloadWith({ calidad: null });
     });
-    this.root.querySelector('.bench-run')!.addEventListener('click', () => reloadWith({ bench: '1' }));
-    const q = <T extends HTMLElement>(sel: string) => this.root.querySelector<T>(sel);
-    q('.create')?.addEventListener('click', () => goToRoom(randomRoomCode()));
-    q('.join')?.addEventListener('click', () => {
-      const code = (q<HTMLInputElement>('.code')!.value || '').trim().toUpperCase();
-      if (ROOM_CODE_RE.test(code)) goToRoom(code);
-    });
-    q('.leave')?.addEventListener('click', () => this.online!.leave());
-    q('.finish')?.addEventListener('click', () => { this.online!.finishRace!(); this.toggle(); });
-    q('.copy')?.addEventListener('click', (e) => {
-      navigator.clipboard?.writeText(location.href).then(() => { (e.target as HTMLElement).textContent = 'Copiado'; });
-    });
-    this.root.querySelector<HTMLSelectElement>('.compound')!.addEventListener('change', (e) => {
-      this.car.compound = (e.target as HTMLSelectElement).value as CompoundId;
-      this.onChange();
-    });
-    this.root.querySelectorAll<HTMLElement>('[data-act]').forEach((k) => k.addEventListener('click', () => {
-      const a = k.dataset.act as Action;
+    all('[data-act]', (e) => {
+      const a = e.dataset.act as Action;
       this.waiting = a;
       this.render();
-      this.input.rebind(a, () => { this.waiting = null; this.onChange(); this.render(); });
-    }));
-    this.root.querySelector('.reset-keys')!.addEventListener('click', () => { this.input.resetDefaults(); this.onChange(); this.render(); });
-    this.root.querySelector('.close')!.addEventListener('click', () => this.toggle());
+      this.input.rebind(a, () => { this.waiting = null; changed(); });
+    });
+    this.root.querySelectorAll<HTMLInputElement>('[data-vol]').forEach((r) => r.addEventListener('input', () => { this.settings.volumes[r.dataset.vol as keyof Settings['volumes']] = Number(r.value); this.onChange(); }));
+    q('.bench-run')?.addEventListener('click', () => reloadWith({ bench: '1' }));
+    q('.reset-keys')?.addEventListener('click', () => { this.input.resetDefaults(); changed(); });
+    q('.leave')?.addEventListener('click', () => this.actions.online!.leave());
+    q('.finish')?.addEventListener('click', () => { this.actions.online!.finishRace!(); this.toggle(); });
+    q('.copy')?.addEventListener('click', () => {
+      const done = (ok: boolean) => { q('.msg')!.textContent = ok ? 'Enlace copiado' : location.href; };
+      if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(() => done(true), () => done(false)); else done(false);
+    });
+    q('.tomenu')?.addEventListener('click', () => { this.toggle(); this.actions.toMenu!(); });
+    q('.restart')?.addEventListener('click', () => { this.toggle(); this.actions.restart(); });
+    q('.close')!.addEventListener('click', () => this.toggle());
   }
 }

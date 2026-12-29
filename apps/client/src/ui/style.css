@@ -86,7 +86,6 @@ canvas { display: block; }
 
 /* Prueba de rendimiento */
 .report { white-space: pre-wrap; user-select: text; font: 13px/1.6 ui-monospace, monospace; background: rgba(0,0,0,0.35); padding: 12px; border-radius: 8px; }
-.panel input[type=range] { width: 190px; accent-color: #12a5c0; }
 .probe { position: fixed; left: 50%; bottom: 40%; transform: translateX(-50%); padding: 12px 24px; background: var(--bg2); border-radius: 8px; font: 700 22px 'Barlow Condensed', sans-serif; }
 
 /* ── Telemetría ── */
@@ -103,22 +102,11 @@ canvas { display: block; }
 .bench { margin-top: 8px; font-size: 12px; }
 .bench table td.ok { color: var(--green); } .bench table td.ko { color: var(--accent); }
 
-/* ── Pausa / ajustes ── */
-.overlay { position: fixed; inset: 0; background: rgba(5, 6, 10, 0.72); display: none; align-items: center; justify-content: center; pointer-events: auto; backdrop-filter: blur(4px); }
+/* ── Informe de rendimiento ── */
+.overlay { position: fixed; inset: 0; background: rgba(5, 6, 10, 0.72); display: none; align-items: center; justify-content: center; pointer-events: auto; }
 .overlay.show { display: flex; }
-.panel { width: 560px; max-height: 86vh; overflow: auto; background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 22px 26px; }
-.panel h2 { margin: 0 0 4px; font-size: 22px; }
-.panel h4 { margin: 18px 0 8px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); }
-.panel .opt { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-.panel .keys { display: flex; gap: 6px; }
-.kbd { min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.1); border: 1px solid var(--line); cursor: pointer; }
-.kbd.wait { background: var(--yellow); color: #111; }
-.switch { width: 40px; height: 22px; border-radius: 11px; background: rgba(255,255,255,0.15); position: relative; cursor: pointer; border: none; }
-.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left 0.15s; }
-.switch.on { background: var(--green); }
-.switch.on::after { left: 21px; }
-select.btn { appearance: none; }
-.panel input.btn { font: inherit; }
+.panel { width: 560px; max-height: 86vh; overflow: auto; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 22px 26px; }
+.panel h2 { margin: 0 0 12px; font-size: 22px; }
 
 /* ── Carrera: torre, semáforo, bandera y conexión ── */
 .tower { position: absolute; left: calc(26 * var(--u)); top: calc(26 * var(--u)); width: calc(292 * var(--u)); }
@@ -168,4 +156,38 @@ select.btn { appearance: none; }
 .chatbox { display: flex; flex-direction: column; } .chat { flex: 1; min-height: 250px; max-height: 340px; overflow: auto; margin-bottom: 9px; user-select: text; } .chat p { margin: 0 0 5px; overflow-wrap: anywhere; font-weight: 500; }
 .lobby table { width: 100%; border-collapse: collapse; margin-top: 16px; font-weight: 600; font-size: 22px; font-feature-settings: 'tnum'; }
 .lobby th { text-align: left; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); } .lobby td { padding: 7px 8px 7px 0; border-top: 1px solid rgba(255,255,255,0.08); } .lobby td.p { font-weight: 800; font-size: 27px; width: 42px; padding-left: 10px; } .lobby td i { display: inline-block; width: 6px; height: 21px; margin-right: 10px; vertical-align: -3px; } .lobby tr.me { background: rgba(255,255,255,0.1); } .lobby .fast { color: #cf9bff; }
+/* Resultados junto al podio */
+.lobby.podium { justify-content: flex-end; padding-right: 2.5vw; background: linear-gradient(90deg, rgba(6,8,13,0) 38%, rgba(6,8,13,0.55) 62%); backdrop-filter: none; }
+.lobby.podium .box { width: min(690px, 95vw); background: rgba(13,17,26,0.9); padding: 18px 22px; } .lobby.podium table { font-size: 20px; margin-top: 10px; } .lobby.podium td { padding: 5px 8px 5px 0; white-space: nowrap; }
+.hud.hidden { display: none; }
+
+/* Pausa y ajustes */
+.settings .box { width: min(860px, 95vw); }
+.settings .split { display: grid; grid-template-columns: 190px 1fr; gap: 30px; margin-top: 18px; }
+.settings nav { display: flex; flex-direction: column; gap: 4px; } .settings nav button { text-align: left; font-weight: 700; font-size: 22px; padding: 9px 14px; background: none; color: var(--dim); border-left: 4px solid transparent; }
+.settings nav button:hover { color: #fff; } .settings nav .on { color: #fff; background: rgba(255,255,255,0.08); border-color: #12a5c0; }
+.settings .pane { height: min(430px, 56vh); overflow: auto; padding-right: 6px; } .settings .pane .row { height: 46px; font-size: 21px; } .settings .pane .row:first-child { border-top: 0; }
+.settings .pane p { margin: 6px 0; color: var(--dim); font-size: 18px; } .settings .pane em { color: var(--dim); font-style: normal; } .settings .act { font-size: 18px; padding: 7px 14px; } .settings .act.main { font-size: 24px; padding: 11px 30px; }
+.lobby input[type=range] { width: 230px; padding: 0; border: 0; background: none; accent-color: #12a5c0; }
+.pick { display: flex; gap: 4px; } .pick button { font-weight: 700; font-size: 18px; padding: 5px 13px; border-radius: 4px; background: rgba(255,255,255,0.1); color: var(--dim); } .pick .on { background: #12748a; color: #fff; }
+.keygrid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; margin-bottom: 12px; } .settings .keygrid .row { height: 38px; font-size: 18px; border-top: 1px solid rgba(255,255,255,0.07); } .keys { display: flex; gap: 5px; }
+.lobby .kbd { min-width: 34px; font-size: 16px; font-weight: 700; padding: 3px 9px; border-radius: 4px; background: rgba(255,255,255,0.13); } .lobby .kbd.wait { background: #ffd23e; color: #15120a; }
+
+/* ── Menú principal y garaje ── */
+.menu { position: fixed; inset: 0; display: none; align-items: center; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-size: 20px; background: linear-gradient(90deg, rgba(8,11,17,0.92) 0, rgba(8,11,17,0.74) 27%, rgba(8,11,17,0) 52%); }
+.menu.show { display: flex; }
+.menu .side { width: 400px; max-width: 92vw; max-height: 96vh; overflow: auto; margin-left: clamp(16px, 5vw, 90px); padding: 6px; display: flex; flex-direction: column; gap: 9px; }
+.menu button { font-family: inherit; color: #fff; border: 0; cursor: pointer; } .menu button:focus-visible, .menu input:focus { outline: 2px solid #45c8ff; outline-offset: 1px; }
+.logo { margin-bottom: 14px; } .logo b { display: block; font-weight: 800; font-size: 84px; line-height: 0.9; } .logo span { font-weight: 600; font-size: 27px; color: #8fd3e2; }
+.menu .cap { font-weight: 600; font-size: 18px; color: #b6bfcd; margin-top: 6px; }
+.menu input { width: 100%; margin-top: 4px; font: 600 21px 'Barlow Condensed', sans-serif; color: #fff; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; padding: 8px 12px; } .menu input.bad { border-color: #ff6459; }
+.go { text-align: left; padding: 11px 16px; border-radius: 5px; background: rgba(255,255,255,0.1); } .go:hover { background: rgba(255,255,255,0.19); }
+.go b { display: block; font-weight: 700; font-size: 26px; line-height: 1.1; } .go span { font-weight: 500; font-size: 18px; color: #c3cbd7; } .go i { display: inline-block; width: 6px; height: 15px; margin-right: 8px; vertical-align: -2px; }
+.go.create { background: #1fae5b; margin-top: 6px; } .go.create span { color: #eafff2; } .go.create:hover { background: #27c268; }
+.joinrow { display: grid; grid-template-columns: 130px 1fr; gap: 8px; } .joinrow input { margin: 0; text-transform: uppercase; } .joinrow input::placeholder { color: #97a1b0; }
+.menu .team { display: flex; align-items: baseline; gap: 14px; } .menu .team b { font-weight: 800; font-size: 50px; line-height: 1; } .menu .team span { font-weight: 700; font-size: 34px; color: #8fd3e2; }
+.menu .liveries button { height: 40px; } .menu .tyres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .menu .tyres button { display: flex; align-items: center; justify-content: center; gap: 9px; height: 44px; font-weight: 700; font-size: 20px; border-radius: 5px; background: rgba(255,255,255,0.1); } .menu .tyres .on { background: rgba(255,255,255,0.26); } .menu .tyres i { width: 18px; height: 18px; border: 4px solid; border-radius: 50%; }
+.menu .back { margin-top: 20px; align-self: flex-start; }
+@media (max-height: 720px) { .logo { margin-bottom: 4px; } .logo b { font-size: 60px; } .go { padding: 7px 14px; } .go b { font-size: 23px; } .menu .side { gap: 7px; } }
+@media (max-width: 700px) { .settings .split, .keygrid { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .lobby .cols { grid-template-columns: 1fr; } }

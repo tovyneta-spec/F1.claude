@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { WebSocketServer, type WebSocket, type RawData } from 'ws';
 import { DelayQueue, type NetSimConfig, type ServerMsg, parseClientMsg, decodeState, PROTOCOL_VERSION, ROOM_CODE_RE, STATE_BYTES, MSG_STATE } from '@v10/shared';
 import { computeRacingLine, computeSpeedProfile, createSierra, cutZoneIdealTimes, type Track } from '@v10/track';
@@ -57,17 +58,35 @@ export function createGameServer(opts: ServerOptions) {
     random: Math.random,
   };
 
-  const httpServer = http.createServer((req, res) => {
-    if (!opts.staticDir) { res.writeHead(404).end(); return; }
-    const url = new URL(req.url ?? '/', 'http://x');
-    let file = path.normalize(path.join(opts.staticDir, decodeURIComponent(url.pathname)));
-    if (!file.startsWith(path.normalize(opts.staticDir))) { res.writeHead(403).end(); return; }
-    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(opts.staticDir, 'index.html');
-    fs.readFile(file, (err, data) => {
-      if (err) { res.writeHead(404).end(); return; }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream' });
-      res.end(data);
+  // La web compilada se lee una vez y se sirve de memoria, comprimida
+  const files = new Map<string, { type: string; raw: Buffer; br: Buffer | null; gz: Buffer | null }>();
+  const root = opts.staticDir;
+  if (root) for (const name of fs.readdirSync(root, { recursive: true }) as string[]) {
+    const full = path.join(root, name);
+    if (!fs.statSync(full).isFile()) continue;
+    const raw = fs.readFileSync(full), ext = path.extname(name), text = /\.(html|js|css|json|svg)$/.test(ext);
+    files.set('/' + name.split(path.sep).join('/'), {
+      type: MIME[ext] ?? 'application/octet-stream', raw,
+      br: text ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }) : null,
+      gz: text ? zlib.gzipSync(raw) : null,
     });
+  }
+  const httpServer = http.createServer((req, res) => {
+    let name = '/';
+    try { name = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname); } catch { /* dirección rota: la portada */ }
+    const asset = name.startsWith('/assets/');
+    // Una ruta que no existe es la aplicación; un archivo con huella que falta, un 404
+    const f = files.get(name) ?? (asset ? undefined : files.get('/index.html'));
+    if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404).end(); return; }
+    const accept = String(req.headers['accept-encoding'] ?? ''), enc = f.br && /\bbr\b/.test(accept) ? 'br' : f.gz && /\bgzip\b/.test(accept) ? 'gzip' : null;
+    const body = enc === 'br' ? f.br! : enc === 'gzip' ? f.gz! : f.raw;
+    res.writeHead(200, {
+      'Content-Type': f.type, 'Content-Length': body.length, Vary: 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff',
+      // Los archivos de assets/ llevan una huella en el nombre: no cambian nunca
+      'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ...(enc ? { 'Content-Encoding': enc } : {}),
+    });
+    res.end(req.method === 'HEAD' ? undefined : body);
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });

@@ -6,7 +6,7 @@ const ROW = 31;
 
 /** Torre de clasificación, semáforo, bandera amarilla y estado de la conexión. */
 export class RaceHud {
-  private readonly root = document.createElement('div');
+  readonly root = document.createElement('div');
   private readonly rows = new Map<number, HTMLElement>();
   private q = (s: string) => this.root.querySelector<HTMLElement>(s)!;
   private lit = -1;

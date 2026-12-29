@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { RemoteContact, computeAeroEnv, type AeroEnv, type CarPose, type Vehicle } from '@v10/physics';
 import { V3, type Quat, newRemoteSample, LIVERIES, COMPOUNDS, FLAG_COMPOUND_SHIFT, type RemoteSample, type PlayerInfo } from '@v10/shared';
-import { CarModel, type CarVisual } from '../render/car/carModel';
+import { CarModel, RIVAL_LOD, type CarVisual } from '../render/car/carModel';
 import type { NetClient } from './netClient';
+import type { Quality } from '../render/environment';
 
 export interface Remote {
   info: PlayerInfo;
@@ -26,11 +27,11 @@ export class RemoteCars {
   private readonly tQuat = new THREE.Quaternion();
   private readonly fwd = new V3();
 
-  constructor(private scene: THREE.Scene, private geometry: Vehicle, private net: NetClient) {}
+  constructor(private scene: THREE.Scene, private geometry: Vehicle, private net: NetClient, private quality: Quality) {}
 
   add(info: PlayerInfo) {
     if (info.id === this.net.myId || this.remotes.has(info.id)) return;
-    const view = new CarModel(this.geometry, LIVERIES[info.livery], { screen: false });
+    const view = new CarModel(this.geometry, LIVERIES[info.livery], { screen: false, distances: RIVAL_LOD[this.quality] });
     view.root.visible = false;
     this.scene.add(view.root);
     const wheels = [0, 1, 2, 3].map(() => ({ compression: 0, contact: true, steerAngle: 0, spin: 0, discTemp: 300 }));

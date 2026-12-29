@@ -54,6 +54,9 @@ export class Input {
   /** Flanco de pulsación (se consume al leerlo). */
   consume(a: Action): boolean { const p = this.pressed.has(a); this.pressed.delete(a); return p; }
 
+  /** Olvida lo pulsado y no leído (en los menús las teclas no conducen). */
+  clear() { this.pressed.clear(); }
+
   /** Espera la próxima tecla y la asigna como principal a la acción. */
   rebind(a: Action, done: () => void) {
     this.capture = (code) => {

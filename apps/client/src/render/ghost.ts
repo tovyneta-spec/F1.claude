@@ -23,7 +23,7 @@ export class Ghost {
     this.view = new CarModel(car, LIVERIES[0], { screen: false, distances: [0, 0.01, 0.02] });
     // Primero un paso normal (asigna el compuesto) y luego todo translúcido
     this.view.update(this.p, this.q, this.visual);
-    this.view.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = this.mat; m.castShadow = m.receiveShadow = false; m.userData.sinAO = true; } });
+    this.view.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.userData.proxy) { m.material = this.mat; m.castShadow = m.receiveShadow = false; m.userData.sinAO = true; } });
     this.view.forceLevel(2);
     this.view.root.visible = false;
     scene.add(this.view.root);

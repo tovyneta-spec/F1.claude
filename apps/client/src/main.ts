@@ -16,7 +16,7 @@ import { buildScenery } from './render/track/scenery';
 import { buildDecor } from './render/track/decor';
 import { buildTrackMeshes, RacingLine, rubberMarks } from './render/trackMesh';
 import { buildFurniture } from './render/track/furniture';
-import { CarModel, type CarVisual } from './render/car/carModel';
+import { CarModel, OWN_LOD, type CarVisual } from './render/car/carModel';
 import { CameraRig, CAMERA_NAMES } from './render/cameras';
 import { Hud, fmtDelta, fmtTime } from './ui/hud';
 import type { MapDot } from './ui/minimap';
@@ -26,6 +26,9 @@ import { Ghost } from './render/ghost';
 import { Benchmark, QUALITY_ORDER, RES_RANGE, ResolutionGovernor, StartupProbe, detectQuality } from './render/performance';
 import { Telemetry } from './ui/telemetry';
 import { PauseMenu, NAME_KEY, goToRoom, reloadWith } from './ui/pause';
+import { MainMenu } from './ui/menu';
+import { Studio } from './render/studio';
+import { Podium, parked } from './render/podium';
 import { Lobby, hex } from './ui/lobby';
 import { RaceHud } from './ui/raceHud';
 import { NetClient } from './net/netClient';
@@ -61,6 +64,8 @@ const decor = buildDecor(track);
 env.scene.add(decor.group);
 const racingLine = new RacingLine(track, profile, idealLine.offset);
 env.scene.add(racingLine.mesh);
+/** El circuito entero, para ocultarlo en el garaje. */
+const circuit = env.scene.children.filter((o) => o instanceof THREE.Group || (o instanceof THREE.Mesh && o.scale.x === 1));
 
 // ── Coche ────────────────────────────────────────────────────────────────
 const car = new Vehicle(carConfig);
@@ -68,13 +73,13 @@ const grid = track.pointAt(track.meta.gridStart);
 car.reset(grid.pos.x, grid.pos.z, grid.yaw, track);
 car.setTyreTemp(85); // calentadores
 let livery = settings.livery < LIVERIES.length ? settings.livery : 0;
-let carView = new CarModel(car, LIVERIES[livery]);
+let carView = new CarModel(car, LIVERIES[livery], { distances: OWN_LOD[quality] });
 env.scene.add(carView.root);
 function setLivery(i: number) {
   if (i === livery) return;
   livery = i;
   env.scene.remove(carView.root);
-  carView = new CarModel(car, LIVERIES[i]);
+  carView = new CarModel(car, LIVERIES[i], { distances: OWN_LOD[quality] });
   env.scene.add(carView.root);
 }
 let lastReset = -Infinity;
@@ -94,7 +99,7 @@ const roomMatch = /^#\/sala\/([A-Za-z]{5})$/.exec(location.hash);
 const room = roomMatch && ROOM_CODE_RE.test(roomMatch[1].toUpperCase()) ? roomMatch[1].toUpperCase() : null;
 window.addEventListener('hashchange', () => location.reload());
 const net = room ? new NetClient(room, params.get('nombre') ?? localStorage.getItem(NAME_KEY) ?? '', settings.livery, params.get('netsim')) : null;
-const remotes = net ? new RemoteCars(env.scene, car, net) : null;
+const remotes = net ? new RemoteCars(env.scene, car, net, quality) : null;
 
 // ── Interfaz ─────────────────────────────────────────────────────────────
 const input = new Input();
@@ -128,11 +133,6 @@ function applySettings() {
 const leaveRoom = () => { net!.leave(); setTimeout(() => goToRoom(null), 150); };
 const lobby = net ? new Lobby(app, net, { leave: leaveRoom, settings: () => pause.toggle() }) : null;
 const raceHud = net ? new RaceHud(app, net) : null;
-const pause = new PauseMenu(app, input, car, settings, quality, applySettings, room, net ? {
-  leave: leaveRoom,
-  get finishRace() { return net.isHost && net.state?.phase === 'race' ? () => net.command({ t: 'finish' }) : null; },
-  rules: () => net.state?.options.aids ?? null,
-} : null);
 const timer = new LapTimer(track, cutZoneIdealTimes(track, profile, idealLine.ds));
 
 // ── Contrarreloj: récord y fantasma, guardados en este navegador ─────────
@@ -147,6 +147,29 @@ function saveRecord() {
   if (net || (scripted && !params.has('record'))) return;
   try { localStorage.setItem(RECORD_KEY, JSON.stringify({ best: timer.exportBest(), ghost: ghost?.saved ?? null })); } catch { /* sin espacio o navegación privada */ }
 }
+// ── Menú principal y garaje (solo fuera de una sala) ─────────────────────
+const studio = net || scripted ? null : new Studio(env.scene);
+const menu = !studio || params.get('pista') ? null : new MainMenu(app, settings, {
+  drive: () => { menu!.open(null); restartLap(); },
+  settings: () => pause.toggle(),
+  livery: (i) => { setLivery(i); settings.livery = i; applySettings(); },
+  compound: (c) => { car.compound = c; settings.compound = c; applySettings(); },
+  record: () => (timer.best ? fmtTime(timer.best.time) : null),
+});
+const inMenu = () => menu?.screen ?? null;
+const pause: PauseMenu = new PauseMenu(app, input, car, settings, quality, applySettings, room, {
+  online: net && {
+    leave: leaveRoom,
+    get finishRace() { return net.isHost && net.state?.phase === 'race' ? () => net.command({ t: 'finish' }) : null; },
+    rules: () => net.state?.options.aids ?? null,
+  },
+  restart: () => restartLap(),
+  toMenu: menu && (() => { car.reset(grid.pos.x, grid.pos.z, grid.yaw, track); timer.abort(); ghost?.restart(); menu.open('main'); }),
+  fromMenu: () => !!inMenu(),
+});
+const still = parked(car);
+let podium: Podium | null = null;
+
 /** Vuelta lanzada: a 350 m de meta y a 200 km/h, con los neumáticos en temperatura. */
 function restartLap() {
   if (net) return respawn();
@@ -248,8 +271,14 @@ if (net && remotes && lobby && field) {
       // Con `prev` nulo acabo de entrar: si me tocan los bots, el servidor me los pasa
       if (newRace && prev && net.isHost) for (const p of st.players) if (p.bot) { const g = gridSpot(track, p.slot); field.add(p.id, botProfile(p.livery), st.options.difficulty, { x: g.pos.x, z: g.pos.z, yaw: g.yaw }); }
     }
+    // Podio con los que han llegado
+    if (st.phase !== 'results') { podium?.dispose(rig.camera); podium = null; }
+    else if (!podium) {
+      const first = (st.results ?? []).filter((r) => r.time !== null).slice(0, 3);
+      if (first.length) { podium = new Podium(env.scene, track, car, first); env.prepare(env.scene); }
+    }
     setWatching(st.phase === 'race' && !me?.racing);
-    carView.root.visible = !watching;
+    carView.root.visible = !watching && !podium;
     syncAids();
     lobby.update(st);
     if (pause.visible) pause.render();
@@ -410,7 +439,7 @@ function physicsStep(stepServerTime: number) {
 const pos = new V3(), quat = new Quat();
 /** Cámara libre para capturas: posición y punto al que mira (mundo). */
 const freeCam: { pos?: number[]; target?: number[]; fov?: number } = {};
-let framesSincePrepare = 0;
+let framesSincePrepare = 0, menuWas = false;
 
 // ── Rendimiento ──────────────────────────────────────────────────────────
 const [resMin, resMax] = RES_RANGE[quality];
@@ -459,6 +488,26 @@ const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion();
 const wPos = new THREE.Vector3(), wQuat = new THREE.Quaternion(), NOWHERE = new THREE.Vector3(0, -1e6, 0);
 if (lobby) lobby.onProfile = (name, l) => { if (scripted) return; localStorage.setItem(NAME_KEY, name); settings.livery = l; saveSettings(settings); };
 
+/** Cámara de los menús: rodea el coche, en la parrilla o en el plató, y lo deja a la derecha del menú. */
+function menuCamera(screen: 'main' | 'garage', t: number) {
+  const cam = rig.camera, w = innerWidth, h = innerHeight, garage = screen === 'garage';
+  const c = wPos.copy(garage ? studio!.center : tPos);
+  if (garage) {
+    c.y += studio!.top + carConfig.cgHeight;
+    carView.update(c, wQuat.setFromAxisAngle(UP, t * 0.3), carVisualStill);
+  }
+  const a = garage ? 2.6 : grid.yaw + 0.75 + Math.sin(t * 0.07) * 0.5, d = garage ? 7.6 : 9;
+  cam.position.set(c.x + Math.sin(a) * d, c.y + (garage ? 1.5 : 1.05), c.z + Math.cos(a) * d);
+  cam.up.copy(UP);
+  cam.near = 0.3; cam.fov = garage ? 44 : 46;
+  cam.lookAt(c.x, c.y + (garage ? 0.1 : 0.35), c.z);
+  if (w > 900) cam.setViewOffset(w, h, -w * 0.2, 0, w, h); else cam.clearViewOffset();
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld();
+}
+const UP = new THREE.Vector3(0, 1, 0);
+const carVisualStill: CarVisual = { ...still, get compound() { return car.compound; } };
+
 function frame() {
   requestAnimationFrame(frame);
   advance(true);
@@ -473,7 +522,9 @@ function advance(draw: boolean) {
   const frameMs = now - last;
   const dt = Math.min(params.get('fast') ? 5 : 0.25, frameMs / 1000);
   last = now;
-  if (input.consume('pause')) pause.toggle();
+  const screen = inMenu();
+  if (input.consume('pause')) { if (screen === 'garage' && !pause.visible) menu!.open('main'); else if (!screen || pause.visible) pause.toggle(); }
+  if (screen) input.clear();
   if (input.consume('telemetry')) tele.toggle();
   if (input.consume('camera') && watching) watchAt = -Infinity;
   else if (input.consume('camera')) { rig.next(); applySettings(); hud.toast(CAMERA_NAMES[rig.mode], 900); }
@@ -497,7 +548,7 @@ function advance(draw: boolean) {
 
   const t0 = performance.now();
   // En una sala la carrera no se para
-  const paused = pause.visible && !net;
+  const paused = (pause.visible || !!screen) && !net;
   if (!paused) {
     acc += dt;
     aero = remotes?.aero(car);
@@ -533,9 +584,15 @@ function advance(draw: boolean) {
     net.command({ t: 'full', cars: [...(racing() ? [{ id: net.myId, data: car.internals() }] : []), ...[...field!.bots.values()].map((b) => ({ id: b.id, data: b.car.internals() }))] });
   }
   if (!draw) return;
+  hud.root.classList.toggle('hidden', !!screen || !!podium);
+  raceHud?.root.classList.toggle('hidden', !!podium);
+  if (podium && remotes) for (const r of remotes.remotes.values()) r.view.root.visible = false;
+  if (studio) { studio.root.visible = screen === 'garage'; for (const o of circuit) o.visible = screen !== 'garage'; }
   const seen = watched(now);
   carView.helmet.visible = rig.mode !== 'cockpit';
-  if (freeCam.pos && freeCam.target) {
+  if (podium) podium.update(dt, rig.camera);
+  else if (screen) menuCamera(screen, now / 1000);
+  else if (freeCam.pos && freeCam.target) {
     // Cámara libre (capturas del recorrido y depuración)
     rig.camera.position.fromArray(freeCam.pos);
     rig.camera.lookAt(new THREE.Vector3().fromArray(freeCam.target));
@@ -550,15 +607,17 @@ function advance(draw: boolean) {
     rig.update(dt, tPos, tQuat, { speed: Math.abs(car.telemetry.speed), gLong: car.telemetry.gLong, gLat: car.telemetry.gLat, rough, impact: audio.impact });
   }
   const lapT = simTime - timer.lapStart;
-  ghost?.update(lapT, settings.ghost, tPos);
+  if (!screen && menuWas) rig.camera.clearViewOffset();
+  menuWas = !!screen;
+  ghost?.update(lapT, settings.ghost && !screen, tPos);
   const crowd = nearStand(track, proj.s, 1) || nearStand(track, proj.s, -1) ? 1 : 0.12;
-  audio.update(dt, rig.camera, rig.mode, car, rivalSources(), track.meta.name === 'Sierra 125' ? crowd : 0, paused || !!bench, !seen);
+  audio.update(dt, rig.camera, rig.mode, car, podium ? [] : rivalSources(), track.meta.name === 'Sierra 125' ? (podium ? 1 : crowd) : 0, paused || !!bench, !seen && !podium);
   scenery.update(rig.camera);
   decor.update(now / 1000);
   const lt = timer.current(simTime);
   facilities.update(now / 1000, !Number.isNaN(timer.lapStart) ? `${Math.floor(lt / 60)}:${(lt % 60).toFixed(0).padStart(2, '0')}` : 'CONTRARRELOJ');
   if (++framesSincePrepare > 120) { framesSincePrepare = 0; env.prepare(env.scene); }
-  const showLine = lineAllowed() && !watching;
+  const showLine = lineAllowed() && !watching && !screen && !podium;
   racingLine.mesh.visible = showLine;
   if (showLine) racingLine.update(proj.s, Math.abs(car.telemetry.speed));
   hud.update(dt, car, timer, simTime, car.aids, track.inDrsZone(proj.s) && (!net || drsGranted), timer.delta(proj.s, simTime), mapDots(), racing() ? `Vuelta ${Math.max(1, lapSeen)}/${net!.state!.options.laps}` : null);
@@ -571,7 +630,7 @@ function advance(draw: boolean) {
   const rep = bench?.frame(frameMs, physMs, performance.now() - t1);
   if (rep) { bench = null; showReport(rep); }
 }
-requestAnimationFrame(frame);
+requestAnimationFrame(() => { frame(); requestAnimationFrame(() => document.getElementById('splash')?.remove()); });
 
 // Ganchos para pruebas automáticas (capturas): ?auto=1 conduce con un piloto simple.
-(window as unknown as Record<string, unknown>).__v10 = { car, track, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env };
+(window as unknown as Record<string, unknown>).__v10 = { car, track, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env, menu, get podium() { return podium; } };

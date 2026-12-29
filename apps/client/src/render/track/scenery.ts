@@ -26,17 +26,14 @@ function treeGeometry(kind: number): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
-/** Textura del impostor: silueta pintada del árbol (pino o encina). */
-function impostorTexture(kind: number): THREE.Texture {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+/** Textura de los impostores: siluetas pintadas, pino a la izquierda y encina a la derecha. */
+function impostorTexture(): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#5a4330'; ctx.fillRect(28, 96, 8, 32);
-  if (kind === 0) {
-    ctx.fillStyle = '#2f5a35'; ctx.beginPath(); ctx.moveTo(32, 20); ctx.lineTo(60, 104); ctx.lineTo(4, 104); ctx.fill();
-    ctx.fillStyle = '#386b3e'; ctx.beginPath(); ctx.moveTo(32, 0); ctx.lineTo(52, 60); ctx.lineTo(12, 60); ctx.fill();
-  } else {
-    ctx.fillStyle = '#4f6f34'; ctx.beginPath(); ctx.ellipse(32, 62, 30, 34, 0, 0, Math.PI * 2); ctx.fill();
-  }
+  ctx.fillStyle = '#5a4330'; ctx.fillRect(28, 96, 8, 32); ctx.fillRect(92, 96, 8, 32);
+  ctx.fillStyle = '#2f5a35'; ctx.beginPath(); ctx.moveTo(32, 20); ctx.lineTo(60, 104); ctx.lineTo(4, 104); ctx.fill();
+  ctx.fillStyle = '#386b3e'; ctx.beginPath(); ctx.moveTo(32, 0); ctx.lineTo(52, 60); ctx.lineTo(12, 60); ctx.fill();
+  ctx.fillStyle = '#4f6f34'; ctx.beginPath(); ctx.ellipse(96, 62, 30, 34, 0, 0, Math.PI * 2); ctx.fill();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -81,11 +78,14 @@ export function buildScenery(track: Track, density = 1): Scenery {
   }
   const geos = [treeGeometry(0), treeGeometry(1)];
   const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
-  // Impostor: dos planos cruzados
-  const imp = new THREE.PlaneGeometry(6, 12); imp.translate(0, 6, 0);
-  const imp2 = imp.clone().rotateY(Math.PI / 2);
-  const impGeo = mergeGeometries([imp, imp2]);
-  const impMats = [0, 1].map((k) => new THREE.MeshStandardMaterial({ map: impostorTexture(k), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 }));
+  // Impostor: dos planos cruzados, con su mitad de la textura; cada celda, una sola malla
+  const impGeos = [0, 1].map((k) => {
+    const a = new THREE.PlaneGeometry(6, 12); a.translate(0, 6, 0);
+    const g = mergeGeometries([a, a.clone().rotateY(Math.PI / 2)]), uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2 + k / 2);
+    return g;
+  });
+  const impMat = new THREE.MeshStandardMaterial({ map: impostorTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 });
   const chunks: { center: THREE.Vector3; near: THREE.Object3D[]; far: THREE.Object3D[] }[] = [];
   for (const [key, list] of cells) {
     const [ix, iz] = key.split(',').map(Number);
@@ -95,14 +95,17 @@ export function buildScenery(track: Track, density = 1): Scenery {
       const items = list.filter((t) => t.kind === kind);
       if (!items.length) continue;
       const a = new THREE.InstancedMesh(geos[kind], treeMat, items.length);
-      const b = new THREE.InstancedMesh(impGeo, impMats[kind], items.length);
-      items.forEach((t, k) => { a.setMatrixAt(k, t.m); b.setMatrixAt(k, t.m); });
+      items.forEach((t, k) => { a.setMatrixAt(k, t.m); });
       a.castShadow = true; a.receiveShadow = true;
-      a.userData.sinAO = true; b.userData.sinAO = true; // la oclusión (0,6 m) no se aprecia en árboles a más de 45 m
-      a.computeBoundingSphere(); b.computeBoundingSphere();
-      near.push(a); far.push(b);
-      group.add(a, b);
+      a.userData.sinAO = true; // la oclusión (0,6 m) no se aprecia en árboles a más de 45 m
+      a.computeBoundingSphere();
+      near.push(a);
+      group.add(a);
     }
+    const f = new THREE.Mesh(mergeGeometries(list.map((t) => impGeos[t.kind].clone().applyMatrix4(t.m))), impMat);
+    f.userData.sinAO = true;
+    far.push(f);
+    group.add(f);
     chunks.push({ center, near, far });
   }
 

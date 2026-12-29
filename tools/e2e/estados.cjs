@@ -44,7 +44,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('Bea la vuelve a ver', await bea.evaluate(() => [...window.__v10.remotes.remotes.values()][0].valid));
   // Cortar la carrera desde los ajustes
   await ana.keyboard.up('ArrowUp'); check('Bea ha tomado el relevo como anfitriona', await bea.evaluate(() => window.__v10.net.isHost));
-  await bea.keyboard.press('Escape'); await bea.click('.overlay .finish');
+  await bea.keyboard.press('Escape'); await bea.click('.settings .finish');
   await ana.waitForFunction(() => window.__v10.net.state.phase === 'results', null, { timeout: 5000 });
   check('el anfitrión puede terminar la carrera', true);
   check('sin errores: ' + errs.join(' | '), !errs.length);

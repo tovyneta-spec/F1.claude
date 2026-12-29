@@ -14,12 +14,12 @@ Uso privado. Repositorio de trabajo: `f1.claude`.
 | 5 | Circuito Sierra 125: 18 curvas, barreras, atajos y entorno ([docs/FASE5.md](docs/FASE5.md)) | Aprobada |
 | 6 | HUD, cámaras, sonido y contrarreloj ([docs/FASE6.md](docs/FASE6.md)) | Aprobada |
 | 7 | Salas y carreras online ([docs/FASE7.md](docs/FASE7.md)) | Aprobada |
-| 8 | Bots ([docs/FASE8.md](docs/FASE8.md)) | Pendiente de visto bueno |
-| 9 | Menús, podio, optimización y publicación | — |
+| 8 | Bots ([docs/FASE8.md](docs/FASE8.md)) | Aprobada |
+| 9 | Menús, podio, optimización y publicación ([docs/FASE9.md](docs/FASE9.md)) | Pendiente de visto bueno |
 
 ## Requisitos
 
-Node.js 20 o superior.
+Node.js 22.
 
 ## Arrancar
 
@@ -38,7 +38,7 @@ http://localhost:5173 en Chrome o Safari.
 - `?auto=1&pace=0.98`: piloto automático más rápido.
 - `?calidad=alta|media|baja`: sombras, efectos y densidad del entorno. Sin él, se
   usa la de los ajustes (por defecto, automática según tu equipo).
-- `?bench=1`: prueba de rendimiento de 45 s con informe (también en Pausa → Medir FPS).
+- `?bench=1`: prueba de rendimiento de 45 s con informe (también en Ajustes → Gráficos → Medir FPS).
 - `?pista=pruebas`: la pista de pruebas de las fases 2 a 4.
 
 Photobooth del coche (fase 4): http://localhost:5173/photobooth.html. Teclas
@@ -51,7 +51,7 @@ node tools/photobooth/photobooth.cjs photobooth-out 2
 
 ### Correr con amigos
 
-1. Pausa (Esc) → **Crear sala**: la dirección pasa a `…/#/sala/ABCDE`.
+1. En el menú, **Crear sala**: la dirección pasa a `…/#/sala/ABCDE`.
 2. **Copiar enlace** y abrirlo en otro navegador (u otro ordenador de la misma red,
    cambiando `localhost` por la IP del equipo que ejecuta `npm run dev`).
 3. Cada uno elige nombre y coche y pulsa **Estoy listo**; el anfitrión elige vueltas, bots
@@ -68,8 +68,10 @@ Versión de producción (web compilada servida por el propio servidor, puerto 87
 npm run prod
 ```
 
-Jugar con alguien de fuera de casa necesita el servidor publicado en internet,
-que es la fase 9.
+### Publicado
+
+El servicio de Northflank conectado a este repositorio compila y publica cada subida a `main`.
+Publicar reinicia el servidor: mejor no hacerlo durante una carrera.
 
 ## Tests
 
@@ -96,6 +98,13 @@ npm run build
 node tools/e2e/net2.cjs e2e-out 45
 ```
 
+Carrera completa con cuatro navegadores y bots (vueltas y bots al final; en lugar de
+`local`, la dirección publicada):
+
+```bash
+node tools/e2e/final.cjs e2e-out local 5 6
+```
+
 ## Controles (por defecto, reconfigurables en la pausa)
 
 | Acción | Teclas |
@@ -117,6 +126,7 @@ node tools/e2e/net2.cjs e2e-out 45
 config/car.config.ts   ← todos los parámetros del coche
 packages/physics       ← modelo de vehículo (TS puro, sin navegador)
 packages/track         ← circuito, superficie, cronometraje, perfil de velocidad
+packages/ai            ← bots
 packages/shared        ← matemáticas y red (protocolo, reloj, red simulada, búfer de rivales)
 apps/client            ← juego en el navegador (Vite + Three.js)
 apps/server            ← servidor de salas (Node + WebSocket)
@@ -124,5 +134,5 @@ tests/                 ← Vitest
 tools/screens          ← capturas automáticas con Playwright
 tools/audio            ← WAV del motor y análisis de su espectro
 tools/photobooth       ← capturas del coche (5 vistas y galería)
-tools/e2e              ← prueba de red con dos navegadores
+tools/e2e              ← pruebas con navegadores reales
 ```

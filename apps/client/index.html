@@ -4,9 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>V10 Club · Sierra 125</title>
+    <meta name="description" content="Carreras de monoplazas V10 en el navegador, con amigos y bots." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d111a'/%3E%3Cpath d='M5 8h7l4 11 4-11h7l-8 17h-6z' fill='%2335c3dd'/%3E%3C/svg%3E" />
+    <style>
+      #splash { position: fixed; inset: 0; z-index: 99; display: grid; place-content: center; gap: 10px; text-align: center; background: #0a0f15; color: #eef1f6; font: 600 20px 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif; }
+      #splash b { font-size: 64px; font-weight: 800; line-height: 1; }
+    </style>
   </head>
   <body>
+    <div id="splash"><b>V10 CLUB</b><span>Preparando el circuito…</span></div>
     <div id="app"></div>
+    <noscript>Este juego necesita JavaScript.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
