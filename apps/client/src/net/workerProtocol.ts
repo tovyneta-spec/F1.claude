@@ -7,7 +7,6 @@ export type WorkerIn =
 export type WorkerOut =
   | { type: 'open' }
   | { type: 'close' }
-  | { type: 'error' }
   | { type: 'clock'; offset: number; rtt: number; synced: boolean }
   | { type: 'msg'; data: string; at: number }
   | { type: 'state'; data: ArrayBuffer; at: number };

@@ -6,7 +6,7 @@ import { LIVERIES } from '../liveries';
  *   cual al resto de la sala, cambiando solo el byte del identificador.
  */
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const STATE_RATE_HZ = 30;
 export const MAX_PLAYERS = 8;
 export const ROOM_CODE_RE = /^[A-Z]{5}$/;
@@ -14,24 +14,97 @@ export const ROOM_CODE_RE = /^[A-Z]{5}$/;
 export interface PlayerInfo {
   id: number;
   name: string;
+  /** Decoración elegida (índice de LIVERIES); en una sala no se repite. */
+  livery: number;
   color: number;
   /** Puesto de parrilla (0 = primero). */
   slot: number;
+  ready: boolean;
+  /** false: ha perdido la conexión y tiene 30 s para volver. */
+  connected: boolean;
+  /** Corre la carrera en curso (quien entra a mitad espera como espectador). */
+  racing: boolean;
 }
 
+/** Ayudas que el anfitrión permite; las prohibidas se apagan durante la carrera. */
+export interface AidRules { abs: boolean; tc: boolean; esc: boolean; autoShift: boolean; line: boolean }
+
+export interface RaceOptions {
+  laps: number;
+  collisions: boolean;
+  aids: AidRules;
+}
+export const MAX_LAPS = 30;
+export const DEFAULT_OPTIONS: RaceOptions = { laps: 5, collisions: true, aids: { abs: true, tc: true, esc: true, autoShift: true, line: true } };
+
+/** Sala de espera → semáforo y carrera → resultados → sala de espera. */
+export type RoomPhase = 'lobby' | 'race' | 'results';
+
+/** Clasificación en directo (4 veces por segundo). Tiempos en segundos. */
+export interface Standing {
+  id: number;
+  /** Vuelta en curso (1 = primera). */
+  lap: number;
+  /** Distancia al líder en segundos; si va doblado, `lapsDown` > 0. */
+  gap: number | null;
+  /** Distancia al coche de delante, en segundos. */
+  interval: number | null;
+  lapsDown: number;
+  last: number | null;
+  best: number | null;
+  penalty: number;
+  status: 'run' | 'finished' | 'out';
+}
+
+export interface ResultRow {
+  id: number;
+  name: string;
+  livery: number;
+  laps: number;
+  /** Tiempo total con penalizaciones (null: no ha llegado a meta). */
+  time: number | null;
+  best: number | null;
+  penalty: number;
+}
+
+/** Estado completo de la sala. Se envía entero cada vez que cambia algo. */
+export interface RoomState {
+  code: string;
+  phase: RoomPhase;
+  hostId: number;
+  options: RaceOptions;
+  players: PlayerInfo[];
+  /** Horas (reloj del servidor, ms) de la primera luz y del apagado del semáforo. */
+  start: { lightsAt: number; offAt: number } | null;
+  results: ResultRow[] | null;
+}
+
+export interface ChatLine { id: number; name: string; color: number; text: string }
+
 export type ClientMsg =
-  | { t: 'hello'; v: number; room: string; name: string }
-  | { t: 'ping'; c: number };
+  | { t: 'hello'; v: number; room: string; name: string; livery: number | null; token: string | null }
+  | { t: 'ping'; c: number }
+  | { t: 'profile'; name: string; livery: number }
+  | { t: 'ready'; on: boolean }
+  | { t: 'options'; options: RaceOptions }
+  | { t: 'chat'; text: string }
+  /** Solo el anfitrión: empezar la carrera, terminarla ya, o volver a la sala. */
+  | { t: 'start' } | { t: 'finish' } | { t: 'lobby' }
+  /** Sale a propósito: libera su sitio sin esperar los 30 s. */
+  | { t: 'bye' };
+
+export type ErrorReason = 'full' | 'bad_room' | 'bad_version' | 'replaced';
 
 export type ServerMsg =
-  | { t: 'welcome'; id: number; slot: number; room: string; players: PlayerInfo[]; serverTime: number }
-  | { t: 'join'; player: PlayerInfo }
-  | { t: 'leave'; id: number }
+  /** `resume`: último estado conocido del coche al reconectar en carrera [x, z, giro]. */
+  | { t: 'welcome'; id: number; token: string; state: RoomState; chat: ChatLine[]; serverTime: number; resume: [number, number, number] | null }
+  | { t: 'room'; state: RoomState }
+  | { t: 'chat'; line: ChatLine }
+  | { t: 'standings'; rows: Standing[] }
   | { t: 'pong'; c: number; s: number }
-  | { t: 'error'; reason: 'full' | 'bad_room' | 'bad_version' };
+  | { t: 'error'; reason: ErrorReason };
 
-/** Colores provisionales por puesto (las decoraciones llegan en la fase 4). */
-/** Color de cada puesto: el principal de su decoración (el puesto N lleva la decoración N). */
+/** Color de cada decoración. */
 export const SLOT_COLORS = LIVERIES.map((l) => l.base);
 
 /** Estado de un coche en un instante (reloj del servidor). */
@@ -126,15 +199,38 @@ export function decodeState(buf: ArrayBuffer, out: CarState = newCarState()): Ca
   return out;
 }
 
+const cleanName = (v: string) => v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 20);
+const isLivery = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < LIVERIES.length;
+
+function parseOptions(v: unknown): RaceOptions | null {
+  const o = v as RaceOptions | null;
+  if (!o || typeof o !== 'object' || !Number.isInteger(o.laps) || o.laps < 1 || o.laps > MAX_LAPS || typeof o.collisions !== 'boolean') return null;
+  const a = o.aids;
+  if (!a || typeof a !== 'object') return null;
+  const aids = {} as AidRules;
+  for (const k of ['abs', 'tc', 'esc', 'autoShift', 'line'] as const) { if (typeof a[k] !== 'boolean') return null; aids[k] = a[k]; }
+  return { laps: o.laps, collisions: o.collisions, aids };
+}
+
 /** Valida un mensaje JSON de cliente (el servidor no se fía de nada). */
 export function parseClientMsg(text: string): ClientMsg | null {
   let m: unknown;
   try { m = JSON.parse(text); } catch { return null; }
   if (!m || typeof m !== 'object') return null;
   const o = m as Record<string, unknown>;
-  if (o.t === 'ping' && typeof o.c === 'number' && Number.isFinite(o.c)) return { t: 'ping', c: o.c };
-  if (o.t === 'hello' && typeof o.v === 'number' && typeof o.room === 'string' && typeof o.name === 'string') {
-    return { t: 'hello', v: o.v, room: o.room, name: o.name.slice(0, 20) };
+  switch (o.t) {
+    case 'ping': return typeof o.c === 'number' && Number.isFinite(o.c) ? { t: 'ping', c: o.c } : null;
+    case 'hello':
+      if (typeof o.v !== 'number' || typeof o.room !== 'string' || typeof o.name !== 'string') return null;
+      return { t: 'hello', v: o.v, room: o.room, name: cleanName(o.name), livery: isLivery(o.livery) ? o.livery : null, token: typeof o.token === 'string' ? o.token.slice(0, 64) : null };
+    case 'profile': return typeof o.name === 'string' && isLivery(o.livery) ? { t: 'profile', name: cleanName(o.name), livery: o.livery } : null;
+    case 'ready': return typeof o.on === 'boolean' ? { t: 'ready', on: o.on } : null;
+    case 'options': { const options = parseOptions(o.options); return options ? { t: 'options', options } : null; }
+    case 'chat': {
+      const c = typeof o.text === 'string' ? o.text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200) : '';
+      return c ? { t: 'chat', text: c } : null;
+    }
+    case 'start': case 'finish': case 'lobby': case 'bye': return { t: o.t };
   }
   return null;
 }

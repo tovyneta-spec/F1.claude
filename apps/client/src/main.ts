@@ -6,7 +6,7 @@ import './ui/style.css';
 import * as THREE from 'three';
 import { Vehicle, KeyboardFilter, type VehicleInput } from '@v10/physics';
 import { V3, Quat } from '@v10/shared';
-import { createSierra, createTestTrack, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, type Projection } from '@v10/track';
+import { createSierra, createTestTrack, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, gridSpot, type Projection } from '@v10/track';
 import { carConfig } from '../../../config/car.config';
 import { Input } from './core/input';
 import { DENSITY, RES_SCALE, Environment, type Quality } from './render/environment';
@@ -24,11 +24,12 @@ import { loadSettings, saveSettings } from './core/settings';
 import { Ghost } from './render/ghost';
 import { Benchmark, QUALITY_ORDER, RES_RANGE, ResolutionGovernor, StartupProbe, detectQuality } from './render/performance';
 import { Telemetry } from './ui/telemetry';
-import { PauseMenu, NAME_KEY, reloadWith } from './ui/pause';
-import { NetPanel } from './ui/netPanel';
+import { PauseMenu, NAME_KEY, goToRoom, reloadWith } from './ui/pause';
+import { Lobby, hex } from './ui/lobby';
+import { RaceHud } from './ui/raceHud';
 import { NetClient } from './net/netClient';
 import { RemoteCars } from './net/remoteCars';
-import { ROOM_CODE_RE, LIVERIES } from '@v10/shared';
+import { ROOM_CODE_RE, LIVERIES, type RoomState } from '@v10/shared';
 
 const DT = 1 / 120;
 const app = document.getElementById('app')!;
@@ -65,12 +66,14 @@ const car = new Vehicle(carConfig);
 const grid = track.pointAt(track.meta.gridStart);
 car.reset(grid.pos.x, grid.pos.z, grid.yaw, track);
 car.setTyreTemp(85); // calentadores
-// Decoración: la 1 sin red; en una sala, la del puesto
-let carView = new CarModel(car, LIVERIES[0]);
+let livery = settings.livery < LIVERIES.length ? settings.livery : 0;
+let carView = new CarModel(car, LIVERIES[livery]);
 env.scene.add(carView.root);
-function setLivery(slot: number) {
+function setLivery(i: number) {
+  if (i === livery) return;
+  livery = i;
   env.scene.remove(carView.root);
-  carView = new CarModel(car, LIVERIES[slot % LIVERIES.length]);
+  carView = new CarModel(car, LIVERIES[i]);
   env.scene.add(carView.root);
 }
 let lastReset = -Infinity;
@@ -85,11 +88,11 @@ const carVisual: CarVisual = {
   get resetAge() { return simTime - lastReset; },
 };
 
-// ── Red (fase 3): #/sala/ABCDE entra en una sala ─────────────────────────
+// ── Red: #/sala/ABCDE entra en una sala ─────────────────────────
 const roomMatch = /^#\/sala\/([A-Za-z]{5})$/.exec(location.hash);
 const room = roomMatch && ROOM_CODE_RE.test(roomMatch[1].toUpperCase()) ? roomMatch[1].toUpperCase() : null;
 window.addEventListener('hashchange', () => location.reload());
-const net = room ? new NetClient(room, params.get('nombre') ?? localStorage.getItem(NAME_KEY) ?? '', params.get('netsim')) : null;
+const net = room ? new NetClient(room, params.get('nombre') ?? localStorage.getItem(NAME_KEY) ?? '', settings.livery, params.get('netsim')) : null;
 const remotes = net ? new RemoteCars(env.scene, car, net) : null;
 
 // ── Interfaz ─────────────────────────────────────────────────────────────
@@ -100,20 +103,35 @@ rig.set(settings.camera);
 env.attachCamera(rig.camera);
 const hud = new Hud(app, track, input, !net);
 const tele = new Telemetry(app, car);
-if (!benchmark) Object.assign(car.aids, settings.aids); // la prueba de FPS la conduce el piloto, con todas las ayudas
+/** Ayudas del coche: las tuyas, menos las que la sala no permite. */
+function syncAids() {
+  if (benchmark) return; // la prueba de FPS la conduce el piloto, con todas las ayudas
+  const r = net?.state?.options.aids;
+  for (const k of ['abs', 'tc', 'esc', 'autoShift'] as const) car.aids[k] = coolDown || (settings.aids[k] && (r?.[k] ?? true));
+}
+const lineAllowed = () => settings.line && (net?.state?.options.aids.line ?? true);
+/** Ya ha cruzado la meta: el piloto automático lleva el coche despacio y tú miras. */
+let coolDown = false;
+syncAids();
 car.compound = settings.compound;
 const audio = new GameAudio(settings.volumes);
 /** Guarda los ajustes tras cualquier cambio (menú o teclas). */
 function applySettings() {
-  Object.assign(settings.aids, car.aids);
+  syncAids();
   settings.compound = car.compound;
-  settings.camera = rig.mode;
+  if (!watching) settings.camera = rig.mode;
   audio.setVolumes(settings.volumes);
   hud.refreshHelp();
   if (!scripted) saveSettings(settings);
 }
-const pause = new PauseMenu(app, input, car, settings, quality, applySettings, room);
-const netPanel = net && remotes ? new NetPanel(app, net, remotes) : null;
+const leaveRoom = () => { net!.leave(); setTimeout(() => goToRoom(null), 150); };
+const lobby = net ? new Lobby(app, net, { leave: leaveRoom, settings: () => pause.toggle() }) : null;
+const raceHud = net ? new RaceHud(app, net) : null;
+const pause = new PauseMenu(app, input, car, settings, quality, applySettings, room, net ? {
+  leave: leaveRoom,
+  get finishRace() { return net.isHost && net.state?.phase === 'race' ? () => net.command({ t: 'finish' }) : null; },
+  rules: () => net.state?.options.aids ?? null,
+} : null);
 const timer = new LapTimer(track, cutZoneIdealTimes(track, profile, idealLine.ds));
 
 // ── Contrarreloj: récord y fantasma, guardados en este navegador ─────────
@@ -124,7 +142,8 @@ try {
   if (saved && timer.importBest(saved.best)) ghost?.load(saved.ghost);
 } catch { /* récord dañado: se empieza de cero */ }
 function saveRecord() {
-  if (scripted && !params.has('record')) return;
+  // En una sala no se guarda: el rebufo da ventaja, y no hay fantasma que guardar
+  if (net || (scripted && !params.has('record'))) return;
   try { localStorage.setItem(RECORD_KEY, JSON.stringify({ best: timer.exportBest(), ghost: ghost?.saved ?? null })); } catch { /* sin espacio o navegación privada */ }
 }
 /** Vuelta lanzada: a 350 m de meta y a 200 km/h, con los neumáticos en temperatura. */
@@ -153,6 +172,7 @@ let drsArmed = false;
 let simClock = NaN; // hora (servidor, ms) del último paso de física
 
 function respawn() {
+  if (held()) return;
   track.project(car.pos.x, car.pos.z, proj, proj.i);
   const p = track.pointAt(proj.s);
   car.reset(p.pos.x, p.pos.z, p.yaw, track);
@@ -166,46 +186,162 @@ function respawn() {
 // (fuera de la trazada, con el perfil de velocidad del eje, que es más lento)
 const pilot = params.get('auto') || benchmark ? new AutoPilot(track, params.has('line') ? computeSpeedProfile(track, carConfig) : profile, Number(params.get('pace') ?? 0.94), params.has('line') ? Number(params.get('line')) : idealLine.offset) : null;
 
-/** Puesto de parrilla: 8 m entre puestos, al tresbolillo. */
+/** Coche en su puesto, parado y listo para salir. */
 function placeOnGrid(slot: number) {
-  const p = track.pointAt(track.meta.gridStart - slot * 8, slot % 2 === 0 ? -2.2 : 2.2);
-  car.reset(p.pos.x, p.pos.z, p.yaw, track);
+  const p = gridSpot(track, slot);
+  toPlace(p.pos.x, p.pos.z, p.yaw);
+  for (const w of car.wheels) w.wear = 0;
+}
+function toPlace(x: number, z: number, yaw: number) {
+  car.reset(x, z, yaw, track);
   net?.markTeleport();
   car.setTyreTemp(85);
   keyboard.reset();
+  timer.abort();
+  rig.set(rig.mode);
 }
 
-// ?wait=1: el piloto automático espera a la señal de salida (prueba E2E con dos navegadores)
-let go = !params.has('wait');
-if (!go) car.allowReverse = false; // esperando con el freno pisado: sin marcha atrás automática
-function startTest() { if (net && net.slot >= 0) placeOnGrid(net.slot); go = true; car.allowReverse = true; }
+// ── Carrera online ───────────────────────────────────────────────────────
+const serverNow = () => net!.clock.now();
+const racing = () => net?.state?.phase === 'race' && !!net.me?.racing;
+/** Coche retenido: en una sala solo se conduce desde que se apaga el semáforo (no hay salidas en falso). */
+const held = () => !!net && !coolDown && !(racing() && serverNow() >= net.state!.start!.offAt);
+const cooler = net ? new AutoPilot(track, profile, 0.6, idealLine.offset) : null;
+let watching = false;
+let lapSeen = 0;
+/** DRS en carrera: a menos de 1 s del coche de delante en el punto de detección, y no en la primera vuelta. */
+let drsGranted = false;
+
+function setWatching(on: boolean) {
+  if (on === watching) return;
+  watching = on;
+  watchId = 0;
+  hud.root.classList.toggle('watching', on);
+  rig.set(on ? 'tv' : settings.camera);
+}
+
+if (net && remotes && lobby) {
+  net.onJoin = (p) => { remotes.add(p); if (p.id !== net.myId && net.state?.phase === 'race') hud.toast(`${p.name} ha entrado`, 1800); };
+  net.onLeave = (p) => { remotes.remove(p.id); if (p.id !== net.myId) hud.toast(`${p.name} ha salido`, 1800); };
+  net.onChat = () => lobby.chat(net.chat);
+  net.onState = (st: RoomState, prev) => {
+    for (const p of st.players) {
+      const old = prev?.players.find((x) => x.id === p.id);
+      if (old && old.connected !== p.connected && p.id !== net.myId) hud.toast(p.connected ? `${p.name} ha vuelto` : `${p.name} ha perdido la conexión`, 1800);
+      remotes.refresh(p);
+    }
+    if (prev && prev.hostId !== st.hostId && st.hostId === net.myId) hud.toast('Ahora eres el anfitrión', 2600);
+    const me = net.me;
+    if (me) setLivery(me.livery);
+    // Carrera nueva, o vuelta a la sala: a la parrilla
+    const newRace = st.phase === 'race' && prev?.start?.offAt !== st.start!.offAt;
+    if (newRace || (st.phase === 'lobby' && (prev?.phase !== 'lobby' || prev.players.find((x) => x.id === net.myId)?.slot !== me?.slot))) {
+      coolDown = false; lapSeen = 0; drsGranted = false; drsArmed = false;
+      if (me) placeOnGrid(me.slot);
+      remotes.clearAll();
+      if (newRace && pause.visible) pause.toggle();
+    }
+    setWatching(st.phase === 'race' && !me?.racing);
+    carView.root.visible = !watching;
+    syncAids();
+    lobby.update(st);
+    if (pause.visible) pause.render();
+  };
+  net.onWelcome = (resume, again) => {
+    lobby.chat(net.chat);
+    // Tras recargar la página, el coche sigue donde estaba; si solo se cortó la red, ya está en su sitio
+    if (resume && !again) { toPlace(...resume); hud.toast('De vuelta en la carrera', 2400); }
+  };
+}
+
+/** Una vez por fotograma: semáforo, avisos, bandera amarilla y llegada. */
+function raceFrame(now: number) {
+  if (!net || !remotes || !raceHud) return;
+  raceHud.update(now);
+  const st = net.state;
+  if (st?.phase !== 'race') { raceHud.lights(null); raceHud.yellow(false); facilities.setStartLights(0); return; }
+  const t = serverNow(), { lightsAt, offAt } = st.start!;
+  const lit = t < lightsAt || t >= offAt ? 0 : Math.min(5, Math.floor((t - lightsAt) / 1000) + 1);
+  raceHud.lights(t < offAt + 900 ? lit : null);
+  facilities.setStartLights(lit);
+  const mine = net.standings.find((r) => r.id === net.myId);
+  if (mine && mine.lap !== lapSeen && mine.status === 'run') {
+    if (mine.lap === st.options.laps && st.options.laps > 1) hud.toast('Última vuelta', 3500, 'record');
+    lapSeen = mine.lap;
+  }
+  if (mine?.status === 'finished' && !coolDown) {
+    coolDown = true;
+    syncAids();
+    setWatching(true);
+    hud.toast(`Meta: ${net.standings.indexOf(mine) + 1}.º`, 5000, 'record');
+  }
+  // Bandera amarilla: coche casi parado en los próximos 450 m
+  let slow = false;
+  if (t > offAt + 12000 && !watching) for (const r of remotes.remotes.values()) if (r.valid && Math.hypot(r.sample.vel.x, r.sample.vel.z) < 14 && ahead(r.sample.pos) < 450) slow = true;
+  raceHud.yellow(slow);
+}
+/** Metros por delante de tu coche, siguiendo la pista. */
+function ahead(p: V3) { track.project(p.x, p.z, wproj); return (wproj.s - proj.s + track.length) % track.length; }
+/** En el punto de detección: ¿hay un coche a menos de 1 s por delante? */
+function detectDrs(prevS: number) {
+  for (const d of track.meta.drsDetection) {
+    if (!(prevS < d && proj.s >= d && proj.s - prevS < 50)) continue;
+    drsGranted = false;
+    if (lapSeen >= 2) for (const r of remotes!.remotes.values()) if (r.valid && ahead(r.sample.pos) < Math.max(20, car.telemetry.speed)) drsGranted = true;
+  }
+}
+
+// Espectador: el coche con la pelea más apretada (mejor cuanto más adelante); cambia como mucho cada 9 s
+let watchId = 0, watchAt = 0;
+function watched(now: number) {
+  if (!watching || !net || !remotes) return null;
+  const cur = remotes.remotes.get(watchId);
+  if (!cur?.valid || now - watchAt > 9000) {
+    let best = Infinity, id = 0;
+    net.standings.forEach((r, i) => {
+      if (r.status !== 'run' || !remotes.remotes.get(r.id)?.valid) return;
+      const score = Math.min(r.interval ?? 6, net.standings[i + 1]?.interval ?? 6, 6) + i * 0.4;
+      if (score < best) { best = score; id = r.id; }
+    });
+    if (!id) for (const [k, r] of remotes.remotes) if (r.valid) { id = k; break; }
+    if (id !== watchId) rig.set(rig.mode);
+    watchId = id; watchAt = now;
+  }
+  return remotes.remotes.get(watchId) ?? null;
+}
 
 // Registro para la prueba E2E de red (?rec=1)
 const rec = params.get('rec') ? { own: [] as number[][], seen: [] as number[][] } : null;
 
-if (net && remotes) {
-  net.onWelcome = (slot) => { setLivery(slot); placeOnGrid(slot); hud.toast(`Sala ${net.room} · puesto ${slot + 1}`, 2000); };
-  net.onJoin = (p) => { remotes.add(p); if (p.id !== net.myId) hud.toast(`${p.name} ha entrado`, 1800); };
-  net.onLeave = (p) => { remotes.remove(p.id); hud.toast(`${p.name} ha salido`, 1800); };
-}
+let aero: ReturnType<RemoteCars['aero']> | undefined;
+/** Espectador sin coche en pista (ha entrado con la carrera empezada). */
+const watchingOnly = () => watching && !coolDown;
 
 function physicsStep(stepServerTime: number) {
   const shiftUp = input.consume('shiftUp'), shiftDown = input.consume('shiftDown');
-  if (pilot && !go) { vin.steer = 0; vin.throttle = 0; vin.brake = 1; }
+  const hold = held();
+  car.allowReverse = !hold; // con el freno pisado en la parrilla, sin marcha atrás automática
+  if (hold) {
+    // El pedal ya cuenta: al apagarse las luces, el gas que lleves pisado entra de golpe
+    keyboard.update(DT, { left: false, right: false, throttle: input.held('throttle'), brake: false }, 0, vin);
+    vin.steer = 0; vin.throttle = 0; vin.brake = 1;
+  } else if (coolDown) cooler!.update(car, vin);
   else if (pilot) pilot.update(car, vin);
   else keyboard.update(DT, { left: input.held('left'), right: input.held('right'), throttle: input.held('throttle'), brake: input.held('brake') }, car.telemetry.speed, vin);
   vin.shiftUp = shiftUp; vin.shiftDown = shiftDown;
-  // DRS: libre dentro de las zonas (contrarreloj; la regla de 1 s llega con las carreras); se cierra al frenar
+  // DRS: libre en las zonas en contrarreloj; en carrera, solo a menos de 1 s del de delante. Se cierra al frenar
+  const prevS = proj.s;
   track.project(car.pos.x, car.pos.z, proj, proj.i);
-  const inZone = track.inDrsZone(proj.s);
+  if (net) detectDrs(prevS);
+  const inZone = track.inDrsZone(proj.s) && (!net || drsGranted);
   if (!inZone) drsArmed = false;
   if (input.consume('drs') && inZone) drsArmed = !drsArmed;
   if (vin.brake > 0.05) drsArmed = false;
   car.drsAllowed = inZone;
   vin.drs = drsArmed;
   remotes?.applyContacts(car, DT, stepServerTime);
-  car.step(DT, vin, track);
-  if (net) {
+  car.step(DT, vin, track, aero);
+  if (net && !watchingOnly()) {
     net.maybeSendState(car, stepServerTime);
     if (rec && net.clock.synced) rec.own.push([stepServerTime, car.pos.x, car.pos.y, car.pos.z]);
   }
@@ -220,7 +356,7 @@ function physicsStep(stepServerTime: number) {
   const prev = timer.best, start = timer.lapStart;
   if (timer.update(proj.s, simTime, out === 4)) {
     const l = timer.last!, gap = prev ? `  ${fmtDelta(l.time - prev.time)}` : '';
-    if (l === timer.best) { ghost?.keep(); saveRecord(); hud.toast(`${prev ? 'Nuevo récord' : 'Primera referencia'}  ${fmtTime(l.time)}${gap}`, 4000, 'record'); }
+    if (l === timer.best) { ghost?.keep(); saveRecord(); hud.toast(`${net ? 'Tu mejor vuelta' : prev ? 'Nuevo récord' : 'Primera referencia'}  ${fmtTime(l.time)}${gap}`, 4000, 'record'); }
     else hud.toast(`${l.valid ? 'Vuelta' : 'Vuelta anulada'}  ${fmtTime(l.time)}${l.penalty ? ` (incl. +${l.penalty} s)` : ''}${l.valid ? gap : ''}`, 3200, l.valid ? 'info' : 'warn');
   }
   if (timer.lapStart !== start) ghost?.restart();
@@ -266,19 +402,20 @@ function showReport(rep: Record<string, string>) {
 function* rivalSources(): Generator<[number, EngineSource]> {
   if (remotes) for (const [id, { sample: s, valid }] of remotes.remotes) if (valid) yield [id, { x: s.pos.x, y: s.pos.y, z: s.pos.z, vx: s.vel.x, vy: s.vel.y, vz: s.vel.z, rpm: s.rpm, load: s.throttle }];
 }
-const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const me: MapDot = { x: 0, z: 0, color: hex(LIVERIES[0].base), me: true };
 function mapDots(): MapDot[] {
   me.x = tPos.x; me.z = tPos.z;
   const dots: MapDot[] = [];
   if (net && remotes) {
     for (const r of remotes.remotes.values()) if (r.valid) dots.push({ x: r.sample.pos.x, z: r.sample.pos.z, color: hex(r.info.color) });
-    if (net.slot >= 0) me.color = hex(LIVERIES[net.slot % LIVERIES.length].base);
   }
-  dots.push(me);
+  me.color = hex(LIVERIES[livery].base);
+  if (!watchingOnly()) dots.push(me);
   return dots;
 }
 const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion();
+const wPos = new THREE.Vector3(), wQuat = new THREE.Quaternion(), NOWHERE = new THREE.Vector3(0, -1e6, 0);
+if (lobby) lobby.onProfile = (name, l) => { if (scripted) return; localStorage.setItem(NAME_KEY, name); settings.livery = l; saveSettings(settings); };
 
 function frame() {
   requestAnimationFrame(frame);
@@ -291,26 +428,32 @@ function frame() {
   last = now;
   if (input.consume('pause')) pause.toggle();
   if (input.consume('telemetry')) tele.toggle();
-  if (input.consume('camera')) { rig.next(); applySettings(); hud.toast(CAMERA_NAMES[rig.mode], 900); }
+  if (input.consume('camera') && watching) watchAt = -Infinity;
+  else if (input.consume('camera')) { rig.next(); applySettings(); hud.toast(CAMERA_NAMES[rig.mode], 900); }
   if (input.consume('reset')) respawn();
   if (input.consume('restart')) restartLap();
   const aidKeys: [Parameters<typeof input.consume>[0], () => void, string][] = [
-    ['aidAbs', () => (car.aids.abs = !car.aids.abs), 'ABS'],
-    ['aidTc', () => (car.aids.tc = !car.aids.tc), 'Control de tracción'],
-    ['aidEsc', () => (car.aids.esc = !car.aids.esc), 'Estabilidad'],
-    ['aidGear', () => (car.aids.autoShift = !car.aids.autoShift), 'Cambio automático'],
+    ['aidAbs', () => (settings.aids.abs = !settings.aids.abs), 'ABS'],
+    ['aidTc', () => (settings.aids.tc = !settings.aids.tc), 'Control de tracción'],
+    ['aidEsc', () => (settings.aids.esc = !settings.aids.esc), 'Estabilidad'],
+    ['aidGear', () => (settings.aids.autoShift = !settings.aids.autoShift), 'Cambio automático'],
     ['aidLine', () => (settings.line = !settings.line), 'Trazada'],
   ];
   for (const [a, f, name] of aidKeys) if (input.consume(a)) {
     f();
     applySettings();
+    const rule = net?.state?.options.aids, key = ({ aidAbs: 'abs', aidTc: 'tc', aidEsc: 'esc', aidGear: 'autoShift', aidLine: 'line' } as const)[a as 'aidAbs'];
+    if (rule && !rule[key]) { hud.toast(`${name}: no permitida en esta sala`); continue; }
     const on = a === 'aidLine' ? settings.line : { aidAbs: car.aids.abs, aidTc: car.aids.tc, aidEsc: car.aids.esc, aidGear: car.aids.autoShift }[a as string];
     hud.toast(`${name}: ${on ? 'sí' : 'no'}`);
   }
 
   const t0 = performance.now();
-  if (!pause.visible) {
+  // En una sala la carrera no se para
+  const paused = pause.visible && !net;
+  if (!paused) {
     acc += dt;
+    aero = remotes?.aero(car);
     const maxSteps = params.get('fast') ? 600 : 30;
     const n = Math.min(maxSteps, Math.floor(acc / DT));
     // Hora (servidor) de cada paso: los pasos de este fotograma acaban "ahora" menos lo que sobra
@@ -328,15 +471,16 @@ function frame() {
     acc = n === maxSteps || steps === 0 ? 0 : acc - n * DT;
   }
   const physMs = performance.now() - t0;
-  car.interpolate(pause.visible ? 1 : acc / DT, pos, quat);
+  car.interpolate(paused ? 1 : acc / DT, pos, quat);
   tPos.set(pos.x, pos.y, pos.z);
   tQuat.set(quat.x, quat.y, quat.z, quat.w);
   carView.update(tPos, tQuat, carVisual, dt);
   if (remotes && net) {
-    remotes.update(dt * 1000);
+    remotes.update(dt * 1000, watching ? NOWHERE : tPos);
     if (rec && net.clock.synced) for (const [id, r] of remotes.remotes) if (r.valid) rec.seen.push([r.renderTime, id, r.sample.pos.x, r.sample.pos.y, r.sample.pos.z, r.sample.extrapolating ? 1 : 0, net.clock.now() - (performance.timeOrigin + performance.now())]);
-    netPanel!.update(now);
   }
+  raceFrame(now);
+  const seen = watched(now);
   carView.helmet.visible = rig.mode !== 'cockpit';
   if (freeCam.pos && freeCam.target) {
     // Cámara libre (capturas del recorrido y depuración)
@@ -345,6 +489,9 @@ function frame() {
     rig.camera.near = 0.5;
     if (freeCam.fov) rig.camera.fov = freeCam.fov;
     rig.camera.updateProjectionMatrix();
+  } else if (seen) {
+    const { pos: p, quat: q, vel: v } = seen.sample;
+    rig.update(dt, wPos.set(p.x, p.y, p.z), wQuat.set(q.x, q.y, q.z, q.w), { speed: Math.hypot(v.x, v.z), gLong: 0, gLat: 0, rough: 0, impact: 0 });
   } else {
     const rough = car.wheels.reduce((a, w) => a + (w.contact && w.material !== 'asphalt' ? 0.25 : 0), 0);
     rig.update(dt, tPos, tQuat, { speed: Math.abs(car.telemetry.speed), gLong: car.telemetry.gLong, gLat: car.telemetry.gLat, rough, impact: audio.impact });
@@ -352,15 +499,16 @@ function frame() {
   const lapT = simTime - timer.lapStart;
   ghost?.update(lapT, settings.ghost, tPos);
   const crowd = nearStand(track, proj.s, 1) || nearStand(track, proj.s, -1) ? 1 : 0.12;
-  audio.update(dt, rig.camera, rig.mode, car, rivalSources(), track.meta.name === 'Sierra 125' ? crowd : 0, pause.visible || !!bench);
+  audio.update(dt, rig.camera, rig.mode, car, rivalSources(), track.meta.name === 'Sierra 125' ? crowd : 0, paused || !!bench, !seen);
   scenery.update(rig.camera);
   decor.update(now / 1000);
   const lt = timer.current(simTime);
   facilities.update(now / 1000, !Number.isNaN(timer.lapStart) ? `${Math.floor(lt / 60)}:${(lt % 60).toFixed(0).padStart(2, '0')}` : 'CONTRARRELOJ');
   if (++framesSincePrepare > 120) { framesSincePrepare = 0; env.prepare(env.scene); }
-  racingLine.mesh.visible = settings.line;
-  if (settings.line) racingLine.update(proj.s, Math.abs(car.telemetry.speed));
-  hud.update(dt, car, timer, simTime, car.aids, track.inDrsZone(proj.s), timer.delta(proj.s, simTime), mapDots());
+  const showLine = lineAllowed() && !watching;
+  racingLine.mesh.visible = showLine;
+  if (showLine) racingLine.update(proj.s, Math.abs(car.telemetry.speed));
+  hud.update(dt, car, timer, simTime, car.aids, track.inDrsZone(proj.s) && (!net || drsGranted), timer.delta(proj.s, simTime), mapDots(), racing() ? `Vuelta ${Math.max(1, lapSeen)}/${net!.state!.options.laps}` : null);
   tele.draw();
   const t1 = performance.now();
   env.render(rig.camera);
@@ -373,4 +521,4 @@ function frame() {
 requestAnimationFrame(frame);
 
 // Ganchos para pruebas automáticas (capturas): ?auto=1 conduce con un piloto simple.
-(window as unknown as Record<string, unknown>).__v10 = { car, track, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, startTest, get carView() { return carView; }, env };
+(window as unknown as Record<string, unknown>).__v10 = { car, track, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, get livery() { return livery; }, get carView() { return carView; }, env };

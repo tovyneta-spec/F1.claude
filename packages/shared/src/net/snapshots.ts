@@ -39,9 +39,9 @@ export interface BufferOptions {
 }
 /**
  * Por defecto los rivales se dibujan EN EL PRESENTE (retardo 0, extrapolando
- * desde el último estado con su velocidad y giro). Medido con 100 ms entre
- * clientes y un 2 % de paquetes retrasados (tests/net/interpolation.test.ts):
- * error típico de 13 cm y p95 de 1 m respecto a donde está el coche AHORA.
+ * desde el último estado con su velocidad, aceleración y giro). Medido con 100 ms
+ * entre clientes y un 2 % de paquetes retrasados (tests/net/interpolation.test.ts):
+ * error típico de 1 cm y p95 de 16 cm respecto a donde está el coche AHORA.
  * Con un búfer de interpolación el dibujo es más suave pero el rival aparece
  * siempre ~150 ms en el pasado (≈ 9-13 m detrás a 200-300 km/h): en una lucha
  * rueda con rueda, cada piloto vería al otro por detrás. El modo con retardo
@@ -184,6 +184,19 @@ export class SnapshotBuffer {
   private extrapolate(s: CarState, t: number, out: RemoteSample): void {
     const dt = Math.min(t - s.time, this.opt.maxExtrapMs) / 1000;
     out.pos.addScaled(out.vel, dt);
+    // Aceleración de los últimos ~100 ms: en curva (4 g) la recta se desviaría medio metro en 150 ms
+    const S = this.snaps;
+    let k = S.length - 1;
+    while (k > 0 && s.time - S[k].time < 60) k--;
+    const h = (s.time - S[k].time) / 1000;
+    if (h > 0.02 && h < 0.3) {
+      const ax = (s.vx - S[k].vx) / h, ay = (s.vy - S[k].vy) / h, az = (s.vz - S[k].vz) / h;
+      if (Math.hypot(ax, ay, az) < 65) { // más es un golpe, no conducción
+        const da = Math.min(dt, 0.3), dp = 0.5 * da * da + da * (dt - da);
+        out.pos.x += ax * dp; out.pos.y += ay * dp * 0.5; out.pos.z += az * dp;
+        out.vel.x += ax * da; out.vel.y += ay * da * 0.5; out.vel.z += az * da;
+      }
+    }
     out.quat.integrate(out.angVel, dt);
     out.extrapolating = true;
   }

@@ -38,7 +38,7 @@ export function buildFacilities(track: Track, density = 1): Facilities {
   let lastInfo = '';
   return {
     group,
-    setStartLights(n) { lights.forEach((m, k) => { m.emissiveIntensity = k < n ? 6 : 0; m.color.setHex(k < n ? 0xff2a1a : 0x2a0808); }); },
+    setStartLights(n) { lights.forEach((m, k) => { m.emissive.setHex(0xff0d04); m.emissiveIntensity = k < n ? 1.6 : 0; m.color.setHex(k < n ? 0xff2a1a : 0x2a0808); }); },
     update(time, info) {
       crowd.uniforms.uTime.value = time;
       if (info !== lastInfo) { lastInfo = info; screens.forEach((s) => s(info, time)); }

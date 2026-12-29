@@ -2,10 +2,10 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket, type RawData } from 'ws';
-import {
-  DelayQueue, type NetSimConfig, type PlayerInfo, type ServerMsg,
-  parseClientMsg, PROTOCOL_VERSION, ROOM_CODE_RE, MAX_PLAYERS, SLOT_COLORS, STATE_BYTES, MSG_STATE,
-} from '@v10/shared';
+import { DelayQueue, type NetSimConfig, type ServerMsg, parseClientMsg, decodeState, PROTOCOL_VERSION, ROOM_CODE_RE, STATE_BYTES, MSG_STATE } from '@v10/shared';
+import { computeRacingLine, computeSpeedProfile, createSierra, cutZoneIdealTimes, type Track } from '@v10/track';
+import { carConfig } from '../../../config/car.config';
+import { Room, type Conn, type Member, type RoomContext } from './room';
 
 export interface ServerOptions {
   port: number;
@@ -14,19 +14,27 @@ export interface ServerOptions {
   /** Simulador de red aplicado a la entrada y a la salida de cada conexión. */
   netsim?: NetSimConfig | null;
   log?: (msg: string) => void;
+  /** Circuito (por defecto, Sierra 125) y tiempos; los tests los acortan. */
+  track?: Track;
+  reconnectMs?: number;
+  gridMs?: number;
 }
 
-interface Player extends PlayerInfo {
+/** Sin respuesta a dos latidos seguidos, la conexión se da por perdida. */
+const HEARTBEAT_MS = 4000;
+
+interface Session extends Conn {
   ws: WebSocket;
+  alive: boolean;
+  room: Room | null;
+  member: Member | null;
   out: DelayQueue<string | Buffer>;
   inq: DelayQueue<{ data: RawData; binary: boolean }>;
-  room: Room | null;
-  /** Control de ritmo: estados recibidos en la ventana actual. */
-  rateCount: number;
-  rateWindow: number;
+  /** Control de ritmo: estados y mensajes recibidos en la ventana actual. */
+  states: number;
+  msgs: number;
+  window: number;
 }
-
-interface Room { code: string; players: Map<number, Player> }
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -37,6 +45,16 @@ export function createGameServer(opts: ServerOptions) {
   const log = opts.log ?? (() => {});
   const rooms = new Map<string, Room>();
   const now = () => Date.now();
+  const track = opts.track ?? createSierra();
+  const line = computeRacingLine(track);
+  const a = carConfig.wheelbase * (1 - carConfig.frontWeight), b = carConfig.wheelbase * carConfig.frontWeight;
+  const cx: RoomContext = {
+    track, log, now,
+    wheels: [[carConfig.trackFront / 2, a], [-carConfig.trackFront / 2, a], [carConfig.trackRear / 2, -b], [-carConfig.trackRear / 2, -b]],
+    zoneIdeal: cutZoneIdealTimes(track, computeSpeedProfile(track, carConfig, 0.92, line), line.ds),
+    reconnectMs: opts.reconnectMs ?? 30000,
+    gridMs: opts.gridMs ?? 4000,
+  };
 
   const httpServer = http.createServer((req, res) => {
     if (!opts.staticDir) { res.writeHead(404).end(); return; }
@@ -57,68 +75,57 @@ export function createGameServer(opts: ServerOptions) {
     wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws));
   });
 
-  function send(p: Player, msg: ServerMsg | Buffer): void {
-    p.out.push(Buffer.isBuffer(msg) ? msg : JSON.stringify(msg));
-  }
+  const sessions = new Set<Session>();
 
   function onConnection(ws: WebSocket): void {
-    const p: Player = {
-      id: 0, name: '', color: 0, slot: -1, ws, room: null, rateCount: 0, rateWindow: now(),
+    const p: Session = {
+      ws, alive: true, room: null, member: null, states: 0, msgs: 0, window: now(),
       out: new DelayQueue<string | Buffer>(opts.netsim ?? null, (m) => { if (ws.readyState === ws.OPEN) ws.send(m); }),
       inq: new DelayQueue(opts.netsim ?? null, ({ data, binary }) => handle(p, data, binary)),
+      send(m: ServerMsg | Buffer) { p.out.push(Buffer.isBuffer(m) ? m : JSON.stringify(m)); },
+      // Con margen para que salga lo que quede en la cola
+      close() { p.room = p.member = null; setTimeout(() => ws.close(), 500); },
     };
-    ws.on('message', (data, binary) => p.inq.push({ data, binary }));
-    ws.on('close', () => { p.inq.clear(); p.out.clear(); leave(p); });
+    sessions.add(p);
+    ws.on('message', (data, binary) => { p.alive = true; p.inq.push({ data, binary }); });
+    ws.on('pong', () => { p.alive = true; });
+    ws.on('close', () => { p.inq.clear(); p.out.clear(); sessions.delete(p); if (p.room && p.member) p.room.lost(p.member, p); p.room = p.member = null; });
     ws.on('error', () => ws.close());
   }
 
-  function handle(p: Player, data: RawData, binary: boolean): void {
+  function handle(p: Session, data: RawData, binary: boolean): void {
+    // Máximo por segundo y jugador: 60 estados y 30 mensajes
+    const t = now();
+    if (t - p.window > 1000) { p.window = t; p.states = p.msgs = 0; }
     if (binary) {
       const buf = Buffer.isBuffer(data) ? data : Buffer.concat(data as Buffer[]);
-      if (!p.room || buf.length !== STATE_BYTES || buf[0] !== MSG_STATE) return;
-      // Máximo 60 estados por segundo por jugador
-      const t = now();
-      if (t - p.rateWindow > 1000) { p.rateWindow = t; p.rateCount = 0; }
-      if (++p.rateCount > 60) return;
-      const out = Buffer.from(buf); // copia: cada destinatario la recibe igual
-      out[1] = p.id;
-      for (const o of p.room.players.values()) if (o !== p) send(o, out);
+      if (!p.room || !p.member || buf.length !== STATE_BYTES || buf[0] !== MSG_STATE || ++p.states > 60) return;
+      const out = Buffer.from(buf);
+      out[1] = p.member.id;
+      const s = decodeState(out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer);
+      if (s) p.room.carState(p.member, s, out);
       return;
     }
+    if (++p.msgs > 30) return;
     const msg = parseClientMsg(data.toString());
     if (!msg) return;
-    if (msg.t === 'ping') { send(p, { t: 'pong', c: msg.c, s: now() }); return; }
+    if (msg.t === 'ping') { p.send({ t: 'pong', c: msg.c, s: now() }); return; }
     if (msg.t === 'hello') {
       if (p.room) return;
-      if (msg.v !== PROTOCOL_VERSION) { send(p, { t: 'error', reason: 'bad_version' }); return; }
-      if (!ROOM_CODE_RE.test(msg.room)) { send(p, { t: 'error', reason: 'bad_room' }); return; }
+      if (msg.v !== PROTOCOL_VERSION) { p.send({ t: 'error', reason: 'bad_version' }); return; }
+      if (!ROOM_CODE_RE.test(msg.room)) { p.send({ t: 'error', reason: 'bad_room' }); return; }
       let room = rooms.get(msg.room);
-      if (!room) { room = { code: msg.room, players: new Map() }; rooms.set(msg.room, room); }
-      if (room.players.size >= MAX_PLAYERS) { send(p, { t: 'error', reason: 'full' }); return; }
-      const used = new Set([...room.players.values()].map((o) => o.slot));
-      let slot = 0; while (used.has(slot)) slot++;
-      const ids = new Set(room.players.keys());
-      let id = 1; while (ids.has(id)) id++;
-      p.id = id; p.slot = slot; p.color = SLOT_COLORS[slot % SLOT_COLORS.length];
-      p.name = msg.name.trim() || `Piloto ${id}`;
-      p.room = room;
-      const info = (o: Player): PlayerInfo => ({ id: o.id, name: o.name, color: o.color, slot: o.slot });
-      send(p, { t: 'welcome', id, slot, room: room.code, players: [...room.players.values()].map(info), serverTime: now() });
-      for (const o of room.players.values()) send(o, { t: 'join', player: info(p) });
-      room.players.set(id, p);
-      log(`sala ${room.code}: entra ${p.name} (#${id}, puesto ${slot + 1}), ${room.players.size} jugadores`);
+      if (!room) { room = new Room(msg.room, cx); rooms.set(msg.room, room); }
+      const m = room.join(p, msg);
+      if (!m) { p.send({ t: 'error', reason: 'full' }); return; }
+      p.room = room; p.member = m;
+      return;
     }
+    if (p.room && p.member) p.room.handle(p.member, msg);
   }
 
-  function leave(p: Player): void {
-    const room = p.room;
-    if (!room) return;
-    room.players.delete(p.id);
-    p.room = null;
-    for (const o of room.players.values()) send(o, { t: 'leave', id: p.id });
-    log(`sala ${room.code}: sale ${p.name}, ${room.players.size} jugadores`);
-    if (room.players.size === 0) rooms.delete(room.code);
-  }
+  const ticker = setInterval(() => { for (const [code, r] of rooms) if (!r.tick()) rooms.delete(code); }, 100);
+  const heart = setInterval(() => { for (const p of sessions) { if (!p.alive) p.ws.terminate(); else { p.alive = false; p.ws.ping(); } } }, HEARTBEAT_MS);
 
   return {
     rooms,
@@ -129,6 +136,7 @@ export function createGameServer(opts: ServerOptions) {
       }));
     },
     close(): Promise<void> {
+      clearInterval(ticker); clearInterval(heart);
       for (const c of wss.clients) c.terminate();
       return new Promise((resolve) => { wss.close(); httpServer.close(() => resolve()); });
     },

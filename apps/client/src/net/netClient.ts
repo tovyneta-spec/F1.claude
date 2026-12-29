@@ -1,6 +1,7 @@
 import {
   SnapshotBuffer, decodeState, encodeState, newCarState, FLAG_TELEPORT_MASK, FLAG_COMPOUND_SHIFT, COMPOUNDS,
-  PROTOCOL_VERSION, STATE_RATE_HZ, STATE_BYTES, SLOT_COLORS, type PlayerInfo, type ServerMsg, type CarState,
+  PROTOCOL_VERSION, STATE_RATE_HZ, STATE_BYTES, type PlayerInfo, type ServerMsg, type CarState,
+  type ChatLine, type ClientMsg, type RoomState, type Standing,
 } from '@v10/shared';
 import type { Vehicle } from '@v10/physics';
 import type { WorkerIn, WorkerOut } from './workerProtocol';
@@ -13,7 +14,10 @@ export class ClockMirror {
   now(): number { return performance.timeOrigin + performance.now() + this.offset; }
 }
 
-export type NetStatus = 'connecting' | 'online' | 'closed' | 'error';
+export type NetStatus = 'connecting' | 'online' | 'reconnecting' | 'closed' | 'error';
+
+/** Intentos de reconexión: cada 1,5 s durante 35 s (el servidor guarda el sitio 30 s). */
+const RETRY_MS = 1500, GIVE_UP_MS = 35000;
 
 /**
  * Cliente de red: entra en una sala, envía el estado del coche propio a 30 Hz y
@@ -25,12 +29,19 @@ export class NetClient {
   status: NetStatus = 'connecting';
   error = '';
   myId = 0;
-  slot = -1;
+  state: RoomState | null = null;
+  chat: ChatLine[] = [];
+  standings: Standing[] = [];
   readonly players = new Map<number, PlayerInfo>();
   readonly buffers = new Map<number, SnapshotBuffer>();
-  onWelcome: ((slot: number) => void) | null = null;
+  /** Entrada en la sala. `again`: es una reconexión sin haber recargado la página. */
+  onWelcome: ((resume: [number, number, number] | null, again: boolean) => void) | null = null;
   onJoin: ((p: PlayerInfo) => void) | null = null;
   onLeave: ((p: PlayerInfo) => void) | null = null;
+  /** Ha cambiado la sala (jugadores, opciones, fase). */
+  onState: ((s: RoomState, prev: RoomState | null) => void) | null = null;
+  onChat: ((l: ChatLine) => void) | null = null;
+  onStatus: (() => void) | null = null;
   /** Retraso medio entre la llegada de un mensaje y su proceso en el hilo principal (ms). */
   handleLagMs = 0;
   /** Bytes enviados y recibidos (para el HUD de red). */
@@ -38,18 +49,32 @@ export class NetClient {
   bytesIn = 0;
 
   private readonly worker: Worker;
-  private readonly state: CarState = newCarState();
+  private readonly tx: CarState = newCarState();
   private readonly rx: CarState = newCarState();
   private readonly txBuf = new ArrayBuffer(STATE_BYTES);
   private lastSend = -Infinity;
   private teleports = 0;
 
-  constructor(readonly room: string, private name: string, netsimSpec?: string | null) {
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  private readonly url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+  private readonly tokenKey: string;
+  private lostAt = 0;
+
+  constructor(readonly room: string, private name: string, private livery: number | null, private netsimSpec: string | null = null) {
+    this.tokenKey = `v10club.sala.${room}`;
     this.worker = new Worker(new URL('./net.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (ev: MessageEvent<WorkerOut>) => this.fromWorker(ev.data);
-    this.post({ type: 'connect', url: `${proto}://${location.host}/ws`, netsim: netsimSpec ?? null });
+    this.connect();
+    // Al cerrar la pestaña no se despide: así una recarga recupera el sitio
   }
+
+  private connect() { this.post({ type: 'connect', url: this.url, netsim: this.netsimSpec }); }
+  private setStatus(s: NetStatus) { this.status = s; this.onStatus?.(); }
+  get me(): PlayerInfo | undefined { return this.players.get(this.myId); }
+  get isHost() { return !!this.state && this.state.hostId === this.myId; }
+
+  command(m: Exclude<ClientMsg, { t: 'hello' | 'ping' }>) { if (this.status === 'online') this.send(JSON.stringify(m)); }
+  /** Sale de la sala a propósito. */
+  leave() { this.command({ t: 'bye' }); sessionStorage.removeItem(this.tokenKey); this.setStatus('closed'); this.close(); }
 
   private post(m: WorkerIn, transfer: Transferable[] = []) { this.worker.postMessage(m, transfer); }
 
@@ -60,9 +85,15 @@ export class NetClient {
 
   private fromWorker(m: WorkerOut) {
     switch (m.type) {
-      case 'open': this.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, room: this.room, name: this.name })); break;
-      case 'close': if (this.status !== 'error') this.status = 'closed'; break;
-      case 'error': this.status = 'error'; this.error = 'No se puede conectar con el servidor'; break;
+      case 'open': this.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, room: this.room, name: this.name, livery: this.livery, token: sessionStorage.getItem(this.tokenKey) } satisfies ClientMsg)); break;
+      case 'close': {
+        if (this.status === 'error' || this.status === 'closed') break;
+        const now = performance.now();
+        if (this.status !== 'reconnecting') { this.lostAt = now; this.setStatus('reconnecting'); }
+        if (now - this.lostAt < GIVE_UP_MS) setTimeout(() => this.connect(), RETRY_MS);
+        else { this.error = 'Se ha perdido la conexión con el servidor'; this.setStatus('error'); }
+        break;
+      }
       case 'clock': this.clock.offset = m.offset; this.clock.rtt = m.rtt; this.clock.synced = m.synced; break;
       case 'msg': this.handle(m.data, m.at); break;
       case 'state': this.handle(m.data, m.at); break;
@@ -83,27 +114,43 @@ export class NetClient {
     this.bytesIn += data.length;
     const m = JSON.parse(data) as ServerMsg;
     switch (m.t) {
-      case 'welcome':
-        this.status = 'online';
-        this.myId = m.id; this.slot = m.slot;
-        this.players.set(m.id, { id: m.id, name: '', color: SLOT_COLORS[m.slot % SLOT_COLORS.length], slot: m.slot });
-        for (const p of m.players) this.players.set(p.id, p);
-        this.onWelcome?.(m.slot);
-        for (const p of m.players) this.onJoin?.(p);
-        break;
-      case 'join': this.players.set(m.player.id, m.player); this.onJoin?.(m.player); break;
-      case 'leave': {
-        const p = this.players.get(m.id);
-        this.players.delete(m.id); this.buffers.delete(m.id);
-        if (p) this.onLeave?.(p);
+      case 'welcome': {
+        const again = this.myId === m.id;
+        // Vuelve pasados los 30 s: entra como alguien nuevo
+        if (!again) { for (const p of this.players.values()) this.onLeave?.(p); this.players.clear(); this.buffers.clear(); this.state = null; }
+        this.myId = m.id;
+        sessionStorage.setItem(this.tokenKey, m.token);
+        this.chat = m.chat;
+        this.setStatus('online');
+        this.apply(m.state);
+        this.onWelcome?.(m.resume, again);
         break;
       }
+      case 'room': this.apply(m.state); break;
+      case 'chat': this.chat.push(m.line); if (this.chat.length > 50) this.chat.shift(); this.onChat?.(m.line); break;
+      case 'standings': this.standings = m.rows; break;
       case 'error':
-        this.status = 'error';
-        this.error = { full: 'La sala está llena (8 jugadores)', bad_room: 'Código de sala no válido', bad_version: 'Versión distinta: recarga la página' }[m.reason];
+        this.error = { replaced: 'Has abierto esta sala en otra pestaña', full: 'La sala está llena (8 jugadores)', bad_room: 'Código de sala no válido', bad_version: 'Versión distinta: recarga la página' }[m.reason];
+        this.setStatus('error');
         this.post({ type: 'close' });
         break;
     }
+  }
+
+  /** Sustituye el estado de la sala y avisa de altas y bajas. */
+  private apply(st: RoomState) {
+    const prev = this.state;
+    this.state = st;
+    if (prev?.phase !== st.phase) this.standings = [];
+    const now = new Set(st.players.map((p) => p.id));
+    for (const [id, p] of this.players) if (!now.has(id)) { this.players.delete(id); this.buffers.delete(id); this.onLeave?.(p); }
+    for (const p of st.players) {
+      const fresh = !this.players.has(p.id);
+      this.players.set(p.id, p);
+      if (fresh) this.onJoin?.(p);
+      if (p.id === this.myId) { this.name = p.name; this.livery = p.livery; }
+    }
+    this.onState?.(st, prev);
   }
 
   /** El coche se ha recolocado (volver a pista, parrilla): los rivales deben saltar, no deslizarse. */
@@ -114,7 +161,7 @@ export class NetClient {
     if (this.status !== 'online' || !this.clock.synced) return;
     if (time - this.lastSend < 1000 / STATE_RATE_HZ - 0.5) return;
     this.lastSend = time;
-    const s = this.state;
+    const s = this.tx;
     s.seq = (s.seq + 1) & 0xffff;
     s.time = time;
     s.px = car.pos.x; s.py = car.pos.y; s.pz = car.pos.z;

@@ -17,10 +17,27 @@ let netsimOn = false;
 let pings = 0;
 let pingTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** Sin respuesta en este tiempo, la conexión se da por muerta (wifi caída, portátil dormido…). */
+const DEAD_MS = 6000;
+let lastRx = 0;
+
 function ping() {
+  if (localNow() - lastRx > DEAD_MS) { drop(); return; }
   outq?.push(JSON.stringify({ t: 'ping', c: localNow() }));
   pings++;
   pingTimer = setTimeout(ping, pings < 8 ? 100 : 1000);
+}
+
+/** Cierra la conexión actual y avisa (el navegador puede tardar minutos en hacerlo solo). */
+function drop() {
+  if (!ws) return;
+  const old = ws;
+  ws = null;
+  old.onopen = old.onmessage = old.onclose = old.onerror = null;
+  old.close();
+  if (pingTimer) clearTimeout(pingTimer);
+  outq?.clear(); inq?.clear();
+  post({ type: 'close' });
 }
 
 function deliver(data: string | ArrayBuffer, at: number) {
@@ -39,17 +56,20 @@ self.onmessage = (ev: MessageEvent<WorkerIn>) => {
   if (m.type === 'connect') {
     const netsim = parseNetSim(m.netsim);
     netsimOn = !!netsim;
+    if (pingTimer) clearTimeout(pingTimer);
+    pings = 0;
+    lastRx = localNow();
     ws = new WebSocket(m.url);
     ws.binaryType = 'arraybuffer';
     outq = new DelayQueue(netsim, (x) => { if (ws?.readyState === WebSocket.OPEN) ws.send(x); });
     inq = new DelayQueue(netsim, (x) => deliver(x.data, netsimOn ? localNow() : x.at));
-    ws.onopen = () => { post({ type: 'open' }); ping(); };
-    ws.onmessage = (e) => inq!.push({ data: e.data as string | ArrayBuffer, at: localNow() });
-    ws.onclose = () => { if (pingTimer) clearTimeout(pingTimer); post({ type: 'close' }); };
-    ws.onerror = () => post({ type: 'error' });
+    ws.onopen = () => { post({ type: 'open' }); lastRx = localNow(); ping(); };
+    ws.onmessage = (e) => { lastRx = localNow(); inq!.push({ data: e.data as string | ArrayBuffer, at: lastRx }); };
+    ws.onclose = drop;
   } else if (m.type === 'send') {
     outq?.push(m.data);
   } else if (m.type === 'close') {
-    ws?.close();
+    // Deja salir lo pendiente (la despedida) antes de cerrar
+    setTimeout(drop, 120);
   }
 };

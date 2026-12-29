@@ -48,13 +48,13 @@ describe('servidor de juego', () => {
   test('dos jugadores: entrada, reloj, reenvío ordenado de estados y salida', async () => {
     const a = new Client(), b = new Client();
     await Promise.all([a.open(), b.open()]);
-    a.send({ t: 'hello', v: PROTOCOL_VERSION, room: 'PRUEB', name: 'Ana' });
+    a.send({ t: 'hello', v: PROTOCOL_VERSION, room: 'PRUEB', name: 'Ana', livery: null, token: null });
     const wa = await a.waitFor('welcome');
     b.send({ t: 'hello', v: PROTOCOL_VERSION, room: 'PRUEB', name: 'Bea' });
     const wb = await b.waitFor('welcome');
-    expect([wa.slot, wb.slot]).toEqual([0, 1]);
-    expect(wb.players.map((p) => p.name)).toEqual(['Ana']);
-    expect((await a.waitFor('join')).player).toMatchObject({ id: wb.id, name: 'Bea', slot: 1 });
+    expect(wa.state.hostId).toBe(wa.id);
+    expect(wb.state.players.map((p) => [p.name, p.slot])).toEqual([['Ana', 0], ['Bea', 1]]);
+    expect((await a.waitFor('room')).state.players[1]).toMatchObject({ id: wb.id, name: 'Bea', slot: 1, connected: true });
 
     // Ping: ~100 ms de ida y vuelta
     const rtts: number[] = [];
@@ -84,8 +84,9 @@ describe('servidor de juego', () => {
     expect(lat[45]).toBeGreaterThan(85);
     expect(lat[45]).toBeLessThan(170);
 
+    a.send({ t: 'bye' });
+    expect((await b.waitFor('room')).state.players.map((p) => p.id)).toEqual([wb.id]);
     a.close();
-    expect((await b.waitFor('leave')).id).toBe(wa.id);
     b.close();
   });
 
@@ -101,6 +102,8 @@ describe('servidor de juego', () => {
     for (const c of cs.slice(0, MAX_PLAYERS)) { c.send({ t: 'hello', v: PROTOCOL_VERSION, room: 'LLENA', name: '' }); await c.waitFor('welcome'); }
     cs[MAX_PLAYERS].send({ t: 'hello', v: PROTOCOL_VERSION, room: 'LLENA', name: '' });
     expect((await cs[MAX_PLAYERS].waitFor('error')).reason).toBe('full');
+    for (const c of cs) c.send({ t: 'bye' });
+    await new Promise((r) => setTimeout(r, 400));
     for (const c of cs) c.close();
     await new Promise((r) => setTimeout(r, 400));
     expect(server.rooms.has('LLENA')).toBe(false); // sala vacía: se borra

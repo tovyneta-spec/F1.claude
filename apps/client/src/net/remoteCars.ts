@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { RemoteContact, type Vehicle } from '@v10/physics';
-import { V3, newRemoteSample, LIVERIES, COMPOUNDS, FLAG_COMPOUND_SHIFT, type RemoteSample, type PlayerInfo } from '@v10/shared';
+import { RemoteContact, computeAeroEnv, type AeroEnv, type CarPose, type Vehicle } from '@v10/physics';
+import { V3, type Quat, newRemoteSample, LIVERIES, COMPOUNDS, FLAG_COMPOUND_SHIFT, type RemoteSample, type PlayerInfo } from '@v10/shared';
 import { CarModel, type CarVisual } from '../render/car/carModel';
 import type { NetClient } from './netClient';
 
@@ -17,6 +17,8 @@ interface Remote {
   contact: RemoteContact;
 }
 
+const poseOf = (c: { pos: V3; quat: Quat; vel: V3 }): CarPose => { const fwd = c.quat.rotate(new V3(0, 0, 1)); return { pos: c.pos, fwd, speed: c.vel.dot(fwd) }; };
+
 /** Coches de los demás jugadores: interpolación, dibujo y contactos. */
 export class RemoteCars {
   readonly remotes = new Map<number, Remote>();
@@ -28,7 +30,7 @@ export class RemoteCars {
 
   add(info: PlayerInfo) {
     if (info.id === this.net.myId || this.remotes.has(info.id)) return;
-    const view = new CarModel(this.geometry, LIVERIES[info.slot % LIVERIES.length], { screen: false });
+    const view = new CarModel(this.geometry, LIVERIES[info.livery], { screen: false });
     view.root.visible = false;
     this.scene.add(view.root);
     const wheels = [0, 1, 2, 3].map(() => ({ compression: 0, contact: true, steerAngle: 0, spin: 0, discTemp: 300 }));
@@ -42,13 +44,32 @@ export class RemoteCars {
     this.remotes.delete(id);
   }
 
+  /** Cambios de la sala: decoración nueva o puesto. */
+  refresh(info: PlayerInfo) {
+    const r = this.remotes.get(info.id);
+    if (r && r.info.livery !== info.livery) { this.remove(info.id); this.add(info); } else if (r) r.info = info;
+  }
+  clearAll() { for (const r of this.remotes.values()) { r.valid = false; r.view.root.visible = false; } this.net.buffers.clear(); }
+
+  /** ¿Se dibuja y cuenta en pista? (en carrera, solo quien corre y sigue conectado). */
+  private onTrack(info: PlayerInfo) { return info.connected && (this.net.state?.phase !== 'race' || info.racing); }
+
+  /** Rebufo y aire sucio de los coches de delante. */
+  aero(car: Vehicle): AeroEnv {
+    this.poses.length = 0;
+    for (const r of this.remotes.values()) if (r.valid) this.poses.push(poseOf(r.sample));
+    return computeAeroEnv(poseOf(car), this.poses, car.cfg.aero.slipstream, this.env);
+  }
+  private readonly poses: CarPose[] = [];
+  private readonly env: AeroEnv = { dragMul: 1, downforceMul: 1 };
+
   /** Avanza cada coche remoto al instante que se dibuja (hora del servidor − retardo). */
-  update(dtMs: number) {
+  update(dtMs: number, eye: THREE.Vector3) {
     const now = this.net.clock.now();
     const R = this.geometry.cfg.wheel.radius;
     for (const [id, r] of this.remotes) {
       const buf = this.net.buffers.get(id);
-      if (!buf || !buf.latest()) continue;
+      if (!buf || !buf.latest() || !this.onTrack(r.info)) { r.valid = false; r.view.root.visible = false; continue; }
       r.renderTime = buf.renderTime(now, dtMs);
       r.valid = buf.sample(r.renderTime, dtMs, r.sample);
       const s = r.sample;
@@ -72,6 +93,9 @@ export class RemoteCars {
       this.tPos.set(s.pos.x, s.pos.y, s.pos.z);
       this.tQuat.set(s.quat.x, s.quat.y, s.quat.z, s.quat.w);
       r.view.root.visible = r.valid;
+      // Sin colisiones, los que están encima se ven translúcidos
+      const near = eye.distanceToSquared(this.tPos) < 81;
+      r.view.setTranslucent(near && this.net.state?.options.collisions === false, r.info.color);
       r.view.update(this.tPos, this.tQuat, r.visual, dtMs / 1000);
     }
   }
@@ -79,6 +103,7 @@ export class RemoteCars {
   /** Contactos de MI coche contra lo que veo de los rivales (fuerza solo sobre mí). */
   applyContacts(car: Vehicle, dt: number, now: number): number {
     let hits = 0;
+    if (this.net.state?.options.collisions === false) return 0;
     for (const [id, r] of this.remotes) {
       if (!r.valid) continue;
       const lat = this.net.buffers.get(id)?.meanAge() ?? 100;

@@ -7,3 +7,4 @@ export * from './autopilot';
 export * from './racingLine';
 export * from './pathLayout';
 export * from './circuit';
+export * from './race';

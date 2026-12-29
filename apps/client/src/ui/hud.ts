@@ -40,7 +40,7 @@ export class Hud {
   private lapsShown = -1;
   private helpLeft = 14;
 
-  constructor(parent: HTMLElement, track: Track, private input: Input, solo: boolean) {
+  constructor(parent: HTMLElement, track: Track, private input: Input, private solo: boolean) {
     const seg = Array.from({ length: SEGS }, (_, i) => { const a = -118 + (i * 236) / SEGS; return `<path class="seg ${i < 11 ? 'g' : i < 19 ? 'r' : 'b'}" d="${arc(96, a + 0.8, a + 236 / SEGS - 0.8)}"/>`; }).join('');
     this.root.className = 'hud';
     this.root.innerHTML = `
@@ -86,7 +86,7 @@ export class Hud {
   /** Ayuda de teclas con las teclas configuradas; desaparece tras unos segundos conduciendo. */
   refreshHelp() {
     const k = (a: Action) => `<b>${keyLabel(this.input.keys[a][0] ?? '–')}</b>`;
-    this.q('.hud-help').innerHTML = `${k('throttle')} ${k('brake')} ${k('left')} ${k('right')} conducir · ${k('drs')} DRS · ${k('shiftDown')}/${k('shiftUp')} marchas<br>${k('reset')} volver a pista · ${k('restart')} reiniciar vuelta · ${k('camera')} cámara<br>${k('pause')} pausa y ajustes`;
+    this.q('.hud-help').innerHTML = `${k('throttle')} ${k('brake')} ${k('left')} ${k('right')} conducir · ${k('drs')} DRS · ${k('shiftDown')}/${k('shiftUp')} marchas<br>${k('reset')} volver a pista · ${this.solo ? `${k('restart')} reiniciar vuelta · ` : ''}${k('camera')} cámara<br>${k('pause')} pausa y ajustes`;
     this.helpLeft = 14;
   }
 
@@ -98,7 +98,7 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => b.classList.remove('show'), ms);
   }
 
-  update(dt: number, car: Vehicle, timer: LapTimer, time: number, aids: Aids, drsAvailable: boolean, delta: number | null, dots: MapDot[]) {
+  update(dt: number, car: Vehicle, timer: LapTimer, time: number, aids: Aids, drsAvailable: boolean, delta: number | null, dots: MapDot[], raceLap: string | null = null) {
     const t = car.telemetry;
     this.text('.kmh', String(Math.round(Math.abs(t.speed) * 3.6)));
     this.text('.gear', t.gear < 0 ? 'R' : t.gear === 0 ? 'N' : String(t.gear));
@@ -127,7 +127,7 @@ export class Hud {
 
     // Tiempos
     const started = !Number.isNaN(timer.lapStart);
-    this.text('.lapn', started ? `Vuelta ${timer.lap + 1}` : 'Vuelta de salida');
+    this.text('.lapn', raceLap ?? (started ? `Vuelta ${timer.lap + 1}` : 'Vuelta de salida'));
     this.text('.state', !timer.valid ? 'Anulada' : timer.penalty ? `+${timer.penalty} s` : '');
     this.attr('.state', 'class', 'cap state inv');
     this.text('.cur', started ? fmtTime(timer.current(time)).slice(0, -2) : '-:--.-');

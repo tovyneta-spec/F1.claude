@@ -15,6 +15,8 @@ export interface Settings {
   ghost: boolean;
   compound: CompoundId;
   camera: CameraMode;
+  /** Decoración preferida (índice de LIVERIES). */
+  livery: number;
 }
 
 const KEY = 'v10club.ajustes.v1';
@@ -22,7 +24,7 @@ const DEFAULTS: Settings = {
   quality: 'auto', autoQuality: null, dynamicRes: true,
   volumes: { master: 0.7, engine: 0.8, effects: 0.8 },
   aids: { abs: true, tc: true, esc: true, autoShift: true },
-  line: true, ghost: true, compound: 'medium', camera: 'chase',
+  line: true, ghost: true, compound: 'medium', camera: 'chase', livery: 0,
 };
 
 export function loadSettings(): Settings {

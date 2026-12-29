@@ -158,6 +158,22 @@ export class CarModel {
     this.root.add(this.lod);
   }
 
+  private translucent: THREE.Material | null = null;
+  private readonly solid = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  /** Coche translúcido del color dado (rival encima de ti con las colisiones quitadas). */
+  setTranslucent(on: boolean, color: number) {
+    if (on === !!this.translucent) return;
+    if (!on) {
+      for (const [m, mat] of this.solid) m.material = mat;
+      this.solid.clear();
+      this.translucent!.dispose();
+      this.translucent = null;
+      return;
+    }
+    const t = this.translucent = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false });
+    this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { this.solid.set(m, m.material); m.material = t; } });
+  }
+
   private forced = -1;
   /** Nivel de detalle que se está dibujando. */
   get currentLevel(): number { return this.forced >= 0 ? this.forced : this.lod.getCurrentLevel(); }

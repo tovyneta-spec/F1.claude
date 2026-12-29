@@ -1,0 +1,59 @@
+{
+  "checks": {
+    "decoraciones distintas": true,
+    "nadie empieza sin estar listos": true,
+    "chat y vueltas llegan a todos": true,
+    "coches quietos hasta el apagado": true,
+    "Dani vuelve con su coche tras recargar": true,
+    "Bea, en meta, mira a otro coche": true,
+    "mismo resultado en los cuatro": true,
+    "orden según el ritmo, todos en meta": true,
+    "relevo de anfitriona y vuelta a la sala": true,
+    "sin errores en las páginas": true
+  },
+  "resultado": [
+    [
+      "Bea",
+      1,
+      106.951,
+      104.726,
+      0
+    ],
+    [
+      "Caro",
+      1,
+      111.176,
+      108.624,
+      0
+    ],
+    [
+      "Ana",
+      1,
+      120.658,
+      118.787,
+      0
+    ],
+    [
+      "Dani",
+      1,
+      131.855,
+      129.044,
+      0
+    ]
+  ],
+  "errores": [],
+  "servidor": [
+    "V10 Club · servidor en http://localhost:8792 (WebSocket en /ws)",
+    "simulador de red: 50 ms ± 10 ms, 2 % retrasados +200 ms (en cada sentido)",
+    "09:51:40 sala AMIGO: entra Ana (#1), 1 jugadores",
+    "09:51:45 sala AMIGO: entra Bea (#2), 2 jugadores",
+    "09:51:52 sala AMIGO: entra Caro (#3), 3 jugadores",
+    "09:52:01 sala AMIGO: entra Dani (#4), 4 jugadores",
+    "09:52:12 sala AMIGO: carrera a 1 vueltas con 4 pilotos",
+    "09:52:49 sala AMIGO: Dani pierde la conexión",
+    "09:52:57 sala AMIGO: vuelve Dani",
+    "09:54:37 sala AMIGO: resultado 1. Bea, 2. Caro, 3. Ana, 4. Dani",
+    "09:54:42 sala AMIGO: Bea es el anfitrión",
+    "09:54:42 sala AMIGO: sale Ana, 3 jugadores"
+  ]
+}

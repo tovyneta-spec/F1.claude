@@ -135,7 +135,7 @@ export class GameAudio {
   }
 
   /** Una vez por fotograma. `crowd`: 0..1 según la cercanía a las gradas. */
-  update(dt: number, camera: THREE.PerspectiveCamera, mode: CameraMode, car: Vehicle, rivals: Iterable<[number, EngineSource]>, crowd: number, paused: boolean) {
+  update(dt: number, camera: THREE.PerspectiveCamera, mode: CameraMode, car: Vehicle, rivals: Iterable<[number, EngineSource]>, crowd: number, paused: boolean, ownCar = true) {
     const ctx = this.ctx;
     const hit = this.impact;
     this.impact = 0;
@@ -166,8 +166,8 @@ export class GameAudio {
     const me: EngineSource = { x: car.pos.x, y: car.pos.y, z: car.pos.z, vx: car.vel.x, vy: car.vel.y, vz: car.vel.z, rpm: tel.rpm, load: tel.throttleEff };
     this.own.set(me.rpm * (tv ? doppler(me, p.x, p.y, p.z, 0, 0, 0) : 1), me.load, tel.shifting && tel.throttle > 0.3);
     this.own.place(me.x, me.y, me.z, t);
-    set(this.ownFar.gain, tv ? 2.2 : 0);
-    set(this.ownDirect.gain, tv ? 0 : mode === 'chase' ? 0.42 : 0.55);
+    set(this.ownFar.gain, tv && ownCar ? 2.2 : 0);
+    set(this.ownDirect.gain, tv || !ownCar ? 0 : mode === 'chase' ? 0.42 : 0.55);
     set(this.ownTone.frequency, mode === 'chase' ? 9000 : mode === 'cockpit' ? 7000 : 14000);
     if (tel.gear !== this.lastGear) { if (!paused && !tv) this.thump(0.35, 900, 0.018); this.lastGear = tel.gear; }
 

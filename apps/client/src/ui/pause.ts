@@ -2,7 +2,7 @@ import { ACTION_LABELS, keyLabel, type Action, type Input } from '../core/input'
 import type { Aids, Vehicle } from '@v10/physics';
 import type { CompoundId } from '../../../../config/car.config';
 
-import { randomRoomCode, ROOM_CODE_RE } from '@v10/shared';
+import { randomRoomCode, ROOM_CODE_RE, type AidRules } from '@v10/shared';
 import type { Settings } from '../core/settings';
 import type { Quality } from '../render/environment';
 
@@ -28,7 +28,7 @@ export class PauseMenu {
   visible = false;
   private waiting: Action | null = null;
 
-  constructor(parent: HTMLElement, private input: Input, private car: Vehicle, private settings: Settings, private quality: Quality, private onChange: () => void, private room: string | null = null) {
+  constructor(parent: HTMLElement, private input: Input, private car: Vehicle, private settings: Settings, private quality: Quality, private onChange: () => void, private room: string | null = null, private online: { leave(): void; finishRace: (() => void) | null; rules(): AidRules | null } | null = null) {
     this.root = document.createElement('div');
     this.root.className = 'overlay';
     parent.appendChild(this.root);
@@ -38,16 +38,17 @@ export class PauseMenu {
   toggle() { this.visible = !this.visible; this.root.classList.toggle('show', this.visible); if (this.visible) this.render(); }
 
   render() {
-    const aids = this.car.aids;
-    const sw = (id: string, on: boolean) => `<button class="switch ${on ? 'on' : ''}" data-aid="${id}"></button>`;
+    const aids = this.settings.aids, rules = this.online?.rules() ?? null;
+    const sw = (id: string, on: boolean) => (rules && id in rules && !rules[id as keyof AidRules]
+      ? '<span style="color:var(--dim)">No permitida en esta sala</span>'
+      : `<button class="switch ${on ? 'on' : ''}" data-aid="${id}"></button>`);
     const actions = Object.keys(ACTION_LABELS) as Action[];
     this.root.innerHTML = `
       <div class="panel">
-        <h2>Pausa</h2>
+        <h2>${this.room ? 'Ajustes' : 'Pausa'}</h2>
         <h4>Online</h4>
-        <div class="opt">Tu nombre <input class="btn name" maxlength="20" placeholder="Piloto" value="${(localStorage.getItem(NAME_KEY) ?? '').replace(/"/g, '')}"></div>
         ${this.room
-          ? `<div class="opt">Sala <b class="mono">${this.room}</b><span class="keys"><button class="btn copy">Copiar enlace</button><button class="btn leave">Salir</button></span></div>`
+          ? `<div class="opt">Sala <b class="mono">${this.room}</b><span class="keys"><button class="btn copy">Copiar enlace</button>${this.online?.finishRace ? '<button class="btn finish">Terminar carrera</button>' : ''}<button class="btn leave">Salir</button></span></div>`
           : `<div class="opt">Correr con amigos<span class="keys"><button class="btn create">Crear sala</button><input class="btn code" maxlength="5" placeholder="CÓDIGO" style="width:80px;text-transform:uppercase"><button class="btn join">Entrar</button></span></div>`}
         <h4>Gráficos</h4>
         <div class="opt">Calidad <span class="keys"><select class="btn quality">
@@ -92,13 +93,13 @@ export class PauseMenu {
     });
     this.root.querySelector('.bench-run')!.addEventListener('click', () => reloadWith({ bench: '1' }));
     const q = <T extends HTMLElement>(sel: string) => this.root.querySelector<T>(sel);
-    q<HTMLInputElement>('.name')?.addEventListener('change', (e) => localStorage.setItem(NAME_KEY, (e.target as HTMLInputElement).value.trim().slice(0, 20)));
     q('.create')?.addEventListener('click', () => goToRoom(randomRoomCode()));
     q('.join')?.addEventListener('click', () => {
       const code = (q<HTMLInputElement>('.code')!.value || '').trim().toUpperCase();
       if (ROOM_CODE_RE.test(code)) goToRoom(code);
     });
-    q('.leave')?.addEventListener('click', () => goToRoom(null));
+    q('.leave')?.addEventListener('click', () => this.online!.leave());
+    q('.finish')?.addEventListener('click', () => { this.online!.finishRace!(); this.toggle(); });
     q('.copy')?.addEventListener('click', (e) => {
       navigator.clipboard?.writeText(location.href).then(() => { (e.target as HTMLElement).textContent = 'Copiado'; });
     });

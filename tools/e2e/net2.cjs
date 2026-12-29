@@ -30,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const ctx = await browser.newContext({ viewport: { width: 480, height: 270 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`http://localhost:${PORT}/?auto=1&fast=1&wait=1&rec=1&calidad=baja&${q}#/sala/PRUEB`);
+    await page.goto(`http://localhost:${PORT}/?auto=1&fast=1&rec=1&calidad=baja&${q}#/sala/PRUEB`);
     return page;
   };
   // Captura a 1280×720 (más lento en render por software) y vuelta a la ventana pequeña
@@ -47,7 +47,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(1500); // que lleguen estados del rival antes de la captura de parrilla
   await shot(A, `${out}/1-parrilla-ana.png`);
   await shot(B, `${out}/1-parrilla-bea.png`);
-  await Promise.all([A.evaluate(() => window.__v10.startTest()), B.evaluate(() => window.__v10.startTest())]);
+  await B.evaluate(() => window.__v10.net.command({ t: 'ready', on: true }));
+  await A.waitForFunction(() => !document.querySelector('.lobby .main').disabled);
+  await A.click('.lobby .main');
+  await A.waitForFunction(() => window.__v10.net.state.start && window.__v10.net.clock.now() > window.__v10.net.state.start.offAt, null, { timeout: 30000 });
 
   // Capturas cuando van juntos (Bea alcanza a Ana en la recta)
   const t0 = Date.now();
@@ -109,7 +112,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Salida de un jugador: el otro debe quitar el coche
   await B.context().close();
   let left = false;
-  for (let i = 0; i < 40 && !left; i++) { await sleep(150); left = await A.evaluate(() => window.__v10.remotes.remotes.size === 0 && window.__v10.net.players.size === 1); }
+  for (let i = 0; i < 40 && !left; i++) { await sleep(150); left = await A.evaluate(() => [...window.__v10.remotes.remotes.values()].every((r) => !r.valid) && [...window.__v10.net.players.values()].filter((p) => p.connected).length === 1); }
   report.salida = left ? 'Ana deja de ver a Bea al cerrar su navegador' : 'FALLO: el coche de Bea sigue en la pantalla de Ana';
   await shot(A, `${out}/4-tras-salir-bea.png`);
   report.erroresPagina = errors;

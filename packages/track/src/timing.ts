@@ -34,6 +34,7 @@ export class LapTimer {
   bestSectors: number[] = [];
   readonly laps: LapRecord[] = [];
   private lastS = NaN;
+  private lastTime = NaN;
   /** Color del último sector cerrado de cada índice en la vuelta en curso. */
   sectorColors: SectorColor[] = [];
   /** Tiempo de vuelta cada TRACE_STEP metros: vuelta en curso y mejor vuelta (para el delta). */
@@ -111,7 +112,7 @@ export class LapTimer {
       if (crossedLine) {
         // Interpolar el instante exacto del cruce
         const frac = (L - this.lastS) / (L - this.lastS + s);
-        const tc = time - (1 - frac) * (ds > 0 ? 1 / 120 : 0);
+        const tc = time - (1 - frac) * (time - this.lastTime);
         if (!Number.isNaN(this.lapStart)) {
           this.closeSector(tc);
           const rec: LapRecord = { time: tc - this.lapStart + this.penalty, sectors: this.currentSectors.slice(), valid: this.valid, penalty: this.penalty };
@@ -147,6 +148,7 @@ export class LapTimer {
       if (i < this.trace.length && Number.isNaN(this.trace[i]) && s < this.track.length * 0.999) this.trace[i] = time - this.lapStart;
     }
     this.lastS = s;
+    this.lastTime = time;
     return closed;
   }
 
