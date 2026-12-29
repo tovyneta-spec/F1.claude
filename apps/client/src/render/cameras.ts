@@ -131,8 +131,11 @@ function tvPosts(track: Track): { at: THREE.Vector3; s: number }[] {
     const gap = ((at[(k + 1) % n].s - at[k].s) % L + L) % L, extra = Math.floor(gap / 380);
     for (let j = 1; j <= extra; j++) at.push({ s: (at[k].s + (gap * j) / (extra + 1)) % L, side: -1 });
   }
+  // Dentro del túnel, una cámara propia: desde fuera lo taparía la loma
+  const t = track.meta.tunnel;
+  if (t) at.push({ s: (t.from + t.to) / 2, side: -0.8 });
   return at.map(({ s, side }) => {
-    const p = track.pointAt(s, side * (track.edge(track.indexAt(s), side) - 0.7)).pos;
+    const p = track.pointAt(s, side * (track.edge(track.indexAt(s), Math.sign(side) as 1 | -1) - 0.7)).pos;
     track.sample(p.x, p.z, smp);
     return { at: new THREE.Vector3(p.x, smp.height + 5.2, p.z), s };
   });

@@ -14,6 +14,7 @@ import { DENSITY, RES_SCALE, Environment, type Quality } from './render/environm
 import { buildFacilities, nearStand } from './render/track/facilities';
 import { buildScenery } from './render/track/scenery';
 import { buildDecor } from './render/track/decor';
+import { buildPark } from './render/track/park';
 import { buildTrackMeshes, RacingLine, rubberMarks } from './render/trackMesh';
 import { buildFurniture } from './render/track/furniture';
 import { CarModel, OWN_LOD, type CarVisual } from './render/car/carModel';
@@ -58,7 +59,9 @@ env.scene.add(rubberMarks(track, idealLine.offset, profile));
 env.scene.add(buildFurniture(track, profile));
 const facilities = buildFacilities(track, DENSITY[env.quality]);
 env.scene.add(facilities.group);
-const scenery = buildScenery(track, DENSITY[env.quality]);
+const park = buildPark(track, DENSITY[env.quality], env.quality, facilities.crowd);
+env.scene.add(park.group);
+const scenery = buildScenery(track, DENSITY[env.quality], park.blocked);
 env.scene.add(scenery.group);
 const decor = buildDecor(track);
 env.scene.add(decor.group);
@@ -614,6 +617,9 @@ function advance(draw: boolean) {
   audio.update(dt, rig.camera, rig.mode, car, podium ? [] : rivalSources(), track.meta.name === 'Sierra 125' ? (podium ? 1 : crowd) : 0, paused || !!bench, !seen && !podium);
   scenery.update(rig.camera);
   decor.update(now / 1000);
+  park.update(now / 1000);
+  // Celebración desde que el primero cruza la meta hasta que se vuelve a la sala
+  park.celebrate(!!podium || !!net?.standings.some((r) => r.status === 'finished') && net.state?.phase === 'race');
   const lt = timer.current(simTime);
   facilities.update(now / 1000, !Number.isNaN(timer.lapStart) ? `${Math.floor(lt / 60)}:${(lt % 60).toFixed(0).padStart(2, '0')}` : 'CONTRARRELOJ');
   if (++framesSincePrepare > 120) { framesSincePrepare = 0; env.prepare(env.scene); }
@@ -633,4 +639,4 @@ function advance(draw: boolean) {
 requestAnimationFrame(() => { frame(); requestAnimationFrame(() => document.getElementById('splash')?.remove()); });
 
 // Ganchos para pruebas automáticas (capturas): ?auto=1 conduce con un piloto simple.
-(window as unknown as Record<string, unknown>).__v10 = { car, track, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env, menu, get podium() { return podium; } };
+(window as unknown as Record<string, unknown>).__v10 = { car, track, park, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env, menu, get podium() { return podium; } };

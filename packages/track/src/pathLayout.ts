@@ -64,6 +64,7 @@ export interface PathLayoutSpec {
     gridStart: PathPos;
     pits?: { from: PathPos; to: PathPos; side: 1 | -1 };
     cutZones?: { name: string; from: PathPos; to: PathPos }[];
+    tunnel?: { from: PathPos; to: PathPos };
   };
 }
 
@@ -334,6 +335,7 @@ export function buildPathLayout(spec: PathLayoutSpec): Track {
     corners: plan.corners.map((c) => ({ name: c.name, from: realS(c.from), to: realS(c.to), apex: realS(c.apex) })),
     cutZones: (mt.cutZones ?? []).map((z) => ({ name: z.name, from: R(z.from), to: R(z.to) })),
     pits: mt.pits ? { from: R(mt.pits.from), to: R(mt.pits.to), side: mt.pits.side } : undefined,
+    tunnel: mt.tunnel ? { from: R(mt.tunnel.from), to: R(mt.tunnel.to) } : undefined,
     themes: (spec.themes ?? []).map((t) => ({ name: t.name, from: R(t.from), to: R(t.to), color: t.color })),
   };
   const track = new Track(samples, meta);

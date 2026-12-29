@@ -55,9 +55,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log('al volver:', JSON.stringify({ dist, back }));
   check('Ana recupera su coche en marcha, donde lo llevaba el bot', back.id === before && Math.hypot(back.x - dist[0], back.z - dist[1]) < 500 && back.bots === 0);
   await T(bea, () => window.__v10.field.bots.size === 8, 5000); check('Bea suelta el coche de Ana y sigue con los bots', true);
+  // Si alguien se queda parado, que el registro diga dónde
+  for (const p of [ana, bea]) await p.evaluate(() => { const v = window.__v10; window.paradas = []; setInterval(() => { if (v.net.state.phase !== 'race' || v.car.telemetry.speed > 5) return; const q = v.track.project(v.car.pos.x, v.car.pos.z, { i: 0, s: 0, d: 0, dist: 0 }); window.paradas.push([Math.round(q.s), +q.d.toFixed(1)]); }, 1000); });
   await T(bea, () => window.__v10.net.state.phase === 'results', 260000); await sleep(800);
   const res = await Promise.all([ana, bea].map((p) => p.evaluate(() => window.__v10.net.state.results.map((r) => [r.name, r.time && +r.time.toFixed(1), r.penalty]))));
   console.log(JSON.stringify(res[0]));
+  for (const [n, p] of [['Ana', ana], ['Bea', bea]]) console.log('segundos parada', n, JSON.stringify(await p.evaluate(() => [window.paradas.length, window.paradas[0], window.paradas.at(-1)])));
   check('mismo resultado en las dos', JSON.stringify(res[0]) === JSON.stringify(res[1]));
   check('los 10 llegan a meta', res[0].length === 10 && res[0].every((r) => r[1] !== null));
   await shot(bea, '6-resultados-con-bots');

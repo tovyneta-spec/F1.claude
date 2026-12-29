@@ -51,6 +51,8 @@ export interface TrackMeta {
   cutZones?: CutZone[];
   /** Tramo de la recta de meta junto al que van los boxes [desde, hasta] y el lado (+1 izquierda). */
   pits?: { from: number; to: number; side: 1 | -1 };
+  /** Tramo cubierto por el túnel (decorado: la física solo ve los muros). */
+  tunnel?: { from: number; to: number };
   /** Sectores temáticos de ambientación. */
   themes?: { name: string; from: number; to: number; color: string }[];
   /** Elementos decorativos (posición en el mundo y proyección sobre la pista). */

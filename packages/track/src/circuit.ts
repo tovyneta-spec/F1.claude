@@ -53,8 +53,8 @@ export const SIERRA_DECOR: PathDecor[] = [
   { kind: 'banderin', at: [792.4, 801.4], color: '#c27a49' },
   { kind: 'banderin', at: [764.8, 828.8], color: '#c27a49' },
   { kind: 'banderin', at: [738.3, 812.4], color: '#56a889' },
-  { kind: 'banderin', at: [548.7, 892.4], color: '#56a889' },
-  { kind: 'banderin', at: [518.8, 900], color: '#56a889' },
+  { kind: 'banderin', at: [585, 885], color: '#56a889' },
+  { kind: 'banderin', at: [455, 912], color: '#56a889' },
   { kind: 'banderin', at: [398, 867.6], color: '#d59a36' },
   { kind: 'banderin', at: [419.1, 893.8], color: '#d59a36' },
   { kind: 'banderin', at: [369.7, 676.3], color: '#d59a36' },
@@ -74,6 +74,15 @@ export const SIERRA_DECOR: PathDecor[] = [
   { kind: 'pantalla-led', at: [403.5, 398] },
   { kind: 'pantalla-led', at: [628.5, 398] },
   { kind: 'plaza-cuadros', at: [179.5, 482] },
+  // Fase 10 · grandes hitos de la capa de arte v2 (lejos del asfalto; el cliente los aparta lo que ocupan)
+  { kind: 'reloj', at: [925, 425] },
+  { kind: 'hotel', at: [803, 300] },
+  { kind: 'anillo', at: [672, 735] },
+  { kind: 'torre-trofeo', at: [758, 1020] },
+  { kind: 'arbol-luces', at: [262, 880] },
+  { kind: 'noria', at: [285, 1035] },
+  ...[700, 731, 762, 793, 824, 855, 886].map((x) => ({ kind: 'camion', at: [x, 975] as [number, number] })),
+  ...([[890, 270], [942, 300], [980, 350], [985, 790], [190, 640], [560, 740], [150, 520]] as [number, number][]).map((at) => ({ kind: 'globo', at })),
 ];
 
 export const SIERRA: PathLayoutSpec = {
@@ -108,6 +117,10 @@ export const SIERRA: PathLayoutSpec = {
     { from: 'T18>@20', to: 'T1<@-140', width: 15, left: { runoff: 'asphalt', runoffWidth: 2, ...WALL }, right: { runoffWidth: 12, ...WALL } },
     // Cantil: muro de roca por el interior de T4–T6.
     { from: 'T4<@-40', to: 'T6>', right: { runoffWidth: 9, ...WALL } },
+    // Túnel del Río Espejo (T8–T9): los muros se acercan poco a poco hasta la bóveda de cristal.
+    ...([[14, 30, 11], [30, 44, 7], [44, 162, 3.5], [162, 176, 7], [176, 192, 11]] as const).map(([a, b, w]) => ({
+      from: `T8>@${a}`, to: `T8>@${b}`, both: { runoff: 'asphalt' as const, runoffWidth: w, ...WALL },
+    })),
     // Cresta: pista más estrecha.
     { from: 'T10<@-60', to: 'T12>@40', width: 12 },
   ],
@@ -126,6 +139,7 @@ export const SIERRA: PathLayoutSpec = {
     drsDetection: ['T18<@-60', 'T8<@-50'],
     gridStart: 'meta@-15',
     pits: { from: 'meta@-260', to: 'meta@140', side: 1 },
+    tunnel: { from: 'T8>@62', to: 'T8>@146' },
     cutZones: [
       { name: 'Enlazadas de la Cresta (T10–T11)', from: 'T10<', to: 'T11>' },
       { name: 'Eses de la Terraza (T13–T15)', from: 'T13<', to: 'T15>' },

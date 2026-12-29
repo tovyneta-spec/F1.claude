@@ -19,6 +19,8 @@ function canvasTex(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) =
 
 export interface Facilities {
   group: THREE.Group;
+  /** Reloj de animación del público (lo comparten las zonas de fans). */
+  crowd: { uTime: { value: number } };
   /** Enciende n luces rojas del semáforo de salida (0 = apagado). */
   setStartLights(n: number): void;
   /** Animación (público, pantallas). */
@@ -37,7 +39,7 @@ export function buildFacilities(track: Track, density = 1): Facilities {
   const crowd = buildGrandstands(track, group, density);
   let lastInfo = '';
   return {
-    group,
+    group, crowd: crowd.uniforms,
     setStartLights(n) { lights.forEach((m, k) => { m.emissive.setHex(0xff0d04); m.emissiveIntensity = k < n ? 1.6 : 0; m.color.setHex(k < n ? 0xff2a1a : 0x2a0808); }); },
     update(time, info) {
       crowd.uniforms.uTime.value = time;
@@ -232,13 +234,21 @@ function buildPlaza(track: Track, group: THREE.Group) {
   }
 }
 
-interface StandSpec { from: string; to: string; side: 1 | -1; rows: number; terrace?: boolean }
+/** Cubierta: losa blanca (por defecto), velas de color a dos alturas, ola o sin techo. */
+interface StandSpec { from: string; to: string; side: 1 | -1; rows: number; terrace?: boolean; roof?: 'velas' | 'ola' | 'sin' }
 
 const STANDS: StandSpec[] = [
   { from: 'meta@-220', to: 'meta@110', side: -1, rows: 12 },
   { from: 'T1<@-80', to: 'T1>', side: 1, rows: 10 },
+  { from: 'T2<@-5', to: 'T2>@45', side: 1, rows: 8, roof: 'velas' },
   { from: 'T3<@-60', to: 'T3>@20', side: -1, rows: 8 },
+  { from: 'T5<@20', to: 'T5>@-20', side: 1, rows: 12, roof: 'ola' },
+  { from: 'T7<@-40', to: 'T7>@20', side: -1, rows: 7, roof: 'sin' },
+  { from: 'T9<@25', to: 'T9>@-30', side: 1, rows: 11, roof: 'ola' },
+  { from: 'T11<@-50', to: 'T11>@20', side: -1, rows: 8, roof: 'velas' },
+  { from: 'T13<@-30', to: 'T13>@20', side: 1, rows: 7, terrace: true, roof: 'velas' },
   { from: 'T14<', to: 'T15<', side: -1, rows: 9, terrace: true },
+  { from: 'T17<@-30', to: 'T17>', side: 1, rows: 9, roof: 'velas' },
   { from: 'T18<@-50', to: 'T18>@10', side: 1, rows: 10 },
 ];
 
@@ -267,14 +277,16 @@ function posOf(track: Track, p: string): number {
 
 /** Gradas a lo largo de la pista con público instanciado (cuadros con silueta) que se mueve. */
 function buildGrandstands(track: Track, group: THREE.Group, density: number): { uniforms: { uTime: { value: number } } } {
-  const seat: THREE.BufferGeometry[] = [];
+  const seatMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  const uniforms = { uTime: { value: 0 } };
   const span = (s: number, d: number) => {
     const a = track.pointAt(s - 1.5, d).pos, b = track.pointAt(s + 1.5, d).pos;
     return Math.hypot(a.x - b.x, a.z - b.z);
   };
-  const people: { pos: THREE.Vector3; yaw: number }[] = [];
   const rand = rng(125);
   for (const st of STANDS) {
+    const seat: THREE.BufferGeometry[] = [];
+    const people: Person[] = [];
     const a = posOf(track, st.from), b = posOf(track, st.to);
     if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
     const len = ((b - a) + track.length) % track.length;
@@ -290,7 +302,7 @@ function buildGrandstands(track: Track, group: THREE.Group, density: number): { 
         const h = r * 0.5 + 0.6;
         const yaw = p.yaw - st.side * Math.PI / 2 + Math.PI; // mirando a la pista
         // Escalón (en terraza, jardinera coral/blanca cada dos filas)
-        const stepCol = st.terrace ? (r % 2 ? 0xdd7157 : 0xf4f6f7) : r % 2 ? col.getHex() : 0xd9dee1;
+        const stepCol = st.terrace ? (r % 2 ? 0xdd7157 : 0xf4f6f7) : r % 2 ? [col.getHex(), 0xf2bd52, 0x43c0c8, 0xdd7157][st.roof ? Math.floor(x / 15) % 4 : 0] : 0xd9dee1;
         // En curva las filas exteriores son más largas: el módulo mide lo que hay de verdad entre vecinos
         const w = span(s, st.side * (e + r * 0.85));
         if (w < 0.5) continue;
@@ -306,15 +318,28 @@ function buildGrandstands(track: Track, group: THREE.Group, density: number): { 
       // Cubierta sobre postes
       const roofP = placeAt(track, s, st.side * (e + st.rows * 0.42));
       const yawR = roofP.yaw - st.side * Math.PI / 2 + Math.PI;
-      seat.push(placed(box(span(s, st.side * (e + st.rows * 0.9)) + 0.05, 0.25, st.rows * 0.95 + 1.5, 0, st.rows * 0.5 + 4.2, 0), roofP.pos, yawR, WHITE));
+      if (st.roof === 'sin') continue;
+      const mod = Math.floor(x / 9), lift = st.roof === 'ola' ? Math.sin(x * 0.16) * 0.9 : st.roof === 'velas' ? (mod % 2) * 0.9 : 0;
+      const roofCol = st.roof === 'velas' ? [col.getHex(), WHITE, 0xf2bd52][mod % 3] : st.roof === 'ola' ? col.getHex() : WHITE;
+      seat.push(placed(box(span(s, st.side * (e + st.rows * 0.9)) + 0.05, 0.25, st.rows * 0.95 + 1.5, 0, st.rows * 0.5 + 4.2 + lift, 0), roofP.pos, yawR, roofCol));
       if (Math.round(x / 3) % 4 === 0) seat.push(placed(box(0.2, st.rows * 0.5 + 4.2, 0.2, 0, 0, -st.rows * 0.42), roofP.pos, yawR, 0x485f69));
     }
+    if (!seat.length) continue;
+    const sm = new THREE.Mesh(mergeGeometries(seat), seatMat);
+    sm.castShadow = true; sm.receiveShadow = true;
+    group.add(sm);
+    if (people.length) group.add(crowdMesh(people, uniforms, rand));
   }
-  const sm = new THREE.Mesh(mergeGeometries(seat), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
-  sm.castShadow = true; sm.receiveShadow = true;
-  group.add(sm);
+  return { uniforms };
+}
+
+export interface Person { pos: THREE.Vector3; yaw: number }
+let crowdMat: THREE.MeshStandardMaterial | null = null;
+
+/** Público instanciado que se mueve un poco (una llamada de dibujo por grupo). */
+export function crowdMesh(people: Person[], uniforms: { uTime: { value: number } }, rand: () => number): THREE.InstancedMesh {
   // Público: cuadros con silueta y color de ropa aleatorio; bailan un poco (sombreador)
-  const silhouette = canvasTex(64, 128, (ctx) => {
+  const silhouette = crowdMat ? null : canvasTex(64, 128, (ctx) => {
     ctx.clearRect(0, 0, 64, 128);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(32, 24, 14, 0, Math.PI * 2); ctx.fill();
@@ -322,14 +347,14 @@ function buildGrandstands(track: Track, group: THREE.Group, density: number): { 
     ctx.fillStyle = '#e9c7a8'; ctx.beginPath(); ctx.arc(32, 24, 12, 0, Math.PI * 2); ctx.fill();
   });
   const geo = new THREE.PlaneGeometry(0.6, 1.2); geo.translate(0, 0.6, 0);
-  const mat = new THREE.MeshStandardMaterial({ map: silhouette, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
-  const uniforms = { uTime: { value: 0 } };
-  mat.onBeforeCompile = (sh) => {
+  const mat = crowdMat ?? new THREE.MeshStandardMaterial({ map: silhouette, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
+  if (!crowdMat) mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uniforms.uTime;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       float ph = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 2.3;
       transformed.y += max(0.0, sin(uTime * 3.0 + ph)) * 0.12 * step(0.6, fract(ph * 0.13));`);
   };
+  crowdMat = mat;
   const inst = new THREE.InstancedMesh(geo, mat, people.length);
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
   const clothes = [0xd5a12b, 0x43a5b6, 0xdd7157, 0xf4f6f7, 0x172b36, 0x56a889, 0xc27a49, 0xd04040, 0x3a6fd0, 0xeeeeee];
@@ -340,8 +365,7 @@ function buildGrandstands(track: Track, group: THREE.Group, density: number): { 
     inst.setMatrixAt(k, mtx);
     inst.setColorAt(k, c.setHex(clothes[Math.floor(rand() * clothes.length)]));
   });
-  inst.frustumCulled = false;
+  inst.computeBoundingSphere();
   inst.userData.sinAO = true;
-  group.add(inst);
-  return { uniforms };
+  return inst;
 }

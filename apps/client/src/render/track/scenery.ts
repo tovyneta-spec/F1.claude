@@ -5,13 +5,13 @@ import { nearStand } from './facilities';
 import { clearance, groundY, inPitArea, mergeGeometries, placed, projectPoint, rng } from './common';
 
 /** Altura del terreno visible en (x, z), coherente con la malla del terreno. */
-function terrainY(track: Track, x: number, z: number): number {
+export function terrainY(track: Track, x: number, z: number): number {
   const p = projectPoint(track, x, z);
   return groundY(track, x, z) + terrainRise(p.dist, x, z) - 0.25;
 }
 
 /** Árbol de bajo coste: tronco y dos conos (pino) o esfera achatada (encina), con color por vértice. */
-function treeGeometry(kind: number): THREE.BufferGeometry {
+export function treeGeometry(kind: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const trunk = new THREE.CylinderGeometry(0.25, 0.35, 3, 5); trunk.translate(0, 1.5, 0);
   parts.push(placed(trunk, new THREE.Vector3(), 0, 0x5a4330));
@@ -48,7 +48,7 @@ const CELL = 400;
 const NEAR = 450; // m a los que un bosquete pasa a impostores (× densidad)
 
 /** Arboleda lejana con impostores, gramíneas junto a los paseos y la sierra de fondo. */
-export function buildScenery(track: Track, density = 1): Scenery {
+export function buildScenery(track: Track, density = 1, blocked: (x: number, z: number) => boolean = () => false): Scenery {
   const nearDist = NEAR * Math.sqrt(density);
   const group = new THREE.Group();
   group.name = 'paisaje';
@@ -67,7 +67,7 @@ export function buildScenery(track: Track, density = 1): Scenery {
   for (let k = 0; k < 40000 && count < 6500 * density; k++) {
     const x = minX - M + rand() * (maxX - minX + 2 * M), z = minZ - M + rand() * (maxZ - minZ + 2 * M);
     if (clump(x, z) < 0.15) continue;
-    if (clearance(track, x, z) < 45) continue;
+    if (clearance(track, x, z) < 45 || blocked(x, z)) continue;
     const kind = rand() < 0.6 ? 0 : 1;
     const sc = 0.8 + rand() * 0.6;
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, terrainY(track, x, z), z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28), new THREE.Vector3(sc, sc, sc));
@@ -120,7 +120,7 @@ export function buildScenery(track: Track, density = 1): Scenery {
       const i = track.indexAt(s);
       const e = (side > 0 ? track.barrierL[i] : track.barrierR[i]) + 5 + rand() * 4;
       const p = track.pointAt(s, side * e);
-      if (clearance(track, p.pos.x, p.pos.z) < 3 || inPitArea(track, s, side) || nearStand(track, s, side)) continue;
+      if (clearance(track, p.pos.x, p.pos.z) < 3 || inPitArea(track, s, side) || nearStand(track, s, side) || blocked(p.pos.x, p.pos.z)) continue;
       for (let k = 0; k < 14; k++) {
         const x = p.pos.x + (rand() - 0.5) * 7, z = p.pos.z + (rand() - 0.5) * 7;
         const flower = rand() < 0.3;

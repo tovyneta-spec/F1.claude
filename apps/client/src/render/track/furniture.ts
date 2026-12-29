@@ -112,7 +112,8 @@ export function buildFurniture(track: Track, profile: Float64Array): THREE.Group
     mk(wall(track, side, { include: (i) => type[i] === 1 && cantil(i), height: 2.4, thick: 0.9, band: 0.18 }), stone);
     mk(wall(track, side, { include: (i) => type[i] === 0, height: 0.95, thick: 1.0, band: 0 }), tyres);
     // Vallas: sobre todas las barreras salvo el muro de roca del cantil
-    mk(fence(track, side, (i) => !(type[i] === 1 && cantil(i)), (i) => (type[i] === 1 ? 1.05 : 0.95), 3.2), fenceMat, false);
+    const tn = track.meta.tunnel, inTunnel = (i: number) => !!tn && track.s[i] > tn.from - 1 && track.s[i] < tn.to + 1;
+    mk(fence(track, side, (i) => !(type[i] === 1 && cantil(i)) && !inTunnel(i), (i) => (type[i] === 1 ? 1.05 : 0.95), 3.2), fenceMat, false);
   }
   group.add(distanceBoards(track, profile));
   group.add(cornerPlates(track));

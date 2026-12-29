@@ -63,10 +63,11 @@ const cpu = (pid) => { const f = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').sp
   // Los doblados acaban con menos vueltas: se ordena por vueltas y después por tiempo
   check('orden correcto', rows.every((r, i) => !i || rows[i - 1][2] > r[2] || (rows[i - 1][2] === r[2] && rows[i - 1][1] <= r[1])));
   check('podio 3D y tabla en ese orden', res.every((r) => r.podio && r.tabla.join() === rows.map((x) => x[0]).join()));
+  check('fuegos artificiales y confeti en el podio', await st(ana, () => window.__v10.park.group.children.at(-1).visible));
   await ana.setViewportSize({ width: 1280, height: 720 }); await sleep(1500);
   await ana.screenshot({ path: `${out}/podio.jpg`, type: 'jpeg', quality: 90 });
   await host.click('.lobby.show .main'); await sleep(1500);
-  check('vuelta a la sala, sin el podio', (await Promise.all(ps.map((p) => st(p, () => window.__v10.net.state.phase === 'lobby' && !window.__v10.podium)))).every(Boolean));
+  check('vuelta a la sala, sin el podio', (await Promise.all(ps.map((p) => st(p, () => window.__v10.net.state.phase === 'lobby' && !window.__v10.podium && !window.__v10.park.group.children.at(-1).visible)))).every(Boolean));
   check('sin errores en las páginas', !errs.length, errs.join(' | '));
   fs.writeFileSync(`${out}/informe-final.json`, JSON.stringify({ servidor: where, vueltas: Number(laps), bots: Number(bots), checks, resultado: rows, log: log.join('').trim().split('\n') }, null, 2));
   for (const b of browsers) await b.close();
