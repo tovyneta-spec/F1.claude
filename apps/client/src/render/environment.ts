@@ -14,7 +14,10 @@ export type Quality = 'alta' | 'media' | 'baja';
 
 /** Fracción de público y árboles, y escala de resolución interna, por calidad (PLAN §5). */
 export const DENSITY: Record<Quality, number> = { alta: 1, media: 0.6, baja: 0.3 };
-const RES_SCALE: Record<Quality, number> = { alta: 1, media: 0.85, baja: 0.75 };
+export const RES_SCALE: Record<Quality, number> = { alta: 1, media: 0.85, baja: 0.75 };
+
+/** Tope de píxeles internos (millones): en pantallas Retina, el doble de densidad saldría carísimo. */
+const MAX_MPIX: Record<Quality, number> = { alta: 3.7, media: 2.1, baja: 1.4 };
 
 /** Gradación suave: algo más de contraste y saturación, con las luces cálidas. */
 const GradeShader = {
@@ -47,11 +50,14 @@ export class Environment {
   private composer: EffectComposer | null = null;
   private fxaa: ShaderPass | null = null;
   private lastProj = '';
+  private resScale = 1;
   private readonly prepared = new WeakSet<THREE.Material>();
 
   constructor(container: HTMLElement, readonly quality: Quality = 'alta') {
     const r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 2) * RES_SCALE[quality]);
+    r.info.autoReset = false; // se cuenta el fotograma entero (sombras, escena y postproceso)
+    this.resScale = RES_SCALE[quality];
+    r.setPixelRatio(this.pixelRatio());
     r.setSize(window.innerWidth, window.innerHeight);
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.05;
@@ -86,12 +92,25 @@ export class Environment {
     // Niebla atmosférica de atardecer
     this.scene.fog = new THREE.FogExp2(0xc9a98a, 0.00038);
     this.scene.add(new THREE.HemisphereLight(0xcfdcf5, 0x6b5a45, 1.1));
-    window.addEventListener('resize', () => {
-      r.setSize(window.innerWidth, window.innerHeight);
-      this.composer?.setSize(window.innerWidth, window.innerHeight);
-      this.resizeFxaa();
-    });
+    window.addEventListener('resize', () => this.resize());
   }
+
+  private pixelRatio() {
+    const cap = Math.sqrt((MAX_MPIX[this.quality] * 1e6) / (window.innerWidth * window.innerHeight));
+    return Math.min(window.devicePixelRatio, 2, cap) * this.resScale;
+  }
+
+  private resize() {
+    const pr = this.pixelRatio();
+    this.renderer.setPixelRatio(pr);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.composer?.setPixelRatio(pr);
+    this.composer?.setSize(window.innerWidth, window.innerHeight);
+    this.resizeFxaa();
+  }
+
+  /** Escala de la resolución interna (resolución dinámica). */
+  setResolution(scale: number) { this.resScale = scale; this.resize(); }
 
   /** Sombras en cascada para una cámara (se crea al conocer la cámara del juego). */
   attachCamera(camera: THREE.PerspectiveCamera) {
@@ -156,6 +175,7 @@ export class Environment {
   }
 
   render(camera: THREE.PerspectiveCamera) {
+    this.renderer.info.reset();
     // Las cascadas dependen de la proyección (el campo de visión cambia con la velocidad)
     const proj = `${camera.fov.toFixed(0)}|${camera.near}|${camera.aspect.toFixed(3)}`;
     if (proj !== this.lastProj) { this.lastProj = proj; this.csm?.updateFrustums(); }

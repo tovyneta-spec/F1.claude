@@ -4,13 +4,13 @@
  */
 export type Action =
   | 'throttle' | 'brake' | 'left' | 'right'
-  | 'shiftUp' | 'shiftDown' | 'drs' | 'reset'
+  | 'shiftUp' | 'shiftDown' | 'drs' | 'reset' | 'restart'
   | 'camera' | 'telemetry' | 'pause'
   | 'aidAbs' | 'aidTc' | 'aidEsc' | 'aidGear' | 'aidLine';
 
 export const ACTION_LABELS: Record<Action, string> = {
   throttle: 'Acelerar', brake: 'Frenar', left: 'Izquierda', right: 'Derecha',
-  shiftUp: 'Subir marcha', shiftDown: 'Bajar marcha', drs: 'DRS', reset: 'Volver a pista',
+  shiftUp: 'Subir marcha', shiftDown: 'Bajar marcha', drs: 'DRS', reset: 'Volver a pista', restart: 'Reiniciar vuelta',
   camera: 'Cambiar cámara', telemetry: 'Telemetría', pause: 'Pausa',
   aidAbs: 'Ayuda: ABS', aidTc: 'Ayuda: control de tracción', aidEsc: 'Ayuda: estabilidad',
   aidGear: 'Ayuda: cambio automático', aidLine: 'Ayuda: trazada',
@@ -19,7 +19,7 @@ export const ACTION_LABELS: Record<Action, string> = {
 export const DEFAULT_KEYS: Record<Action, string[]> = {
   throttle: ['ArrowUp', 'KeyW'], brake: ['ArrowDown', 'KeyS'],
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'],
-  shiftUp: ['KeyE'], shiftDown: ['KeyQ'], drs: ['Space'], reset: ['KeyR'],
+  shiftUp: ['KeyE'], shiftDown: ['KeyQ'], drs: ['Space'], reset: ['KeyR'], restart: ['Backspace'],
   camera: ['KeyC'], telemetry: ['KeyT'], pause: ['Escape', 'KeyP'],
   aidAbs: ['Digit1'], aidTc: ['Digit2'], aidEsc: ['Digit3'], aidGear: ['Digit4'], aidLine: ['Digit5'],
 };
@@ -76,5 +76,5 @@ export class Input {
 }
 
 export function keyLabel(code: string): string {
-  return code.replace(/^Key/, '').replace(/^Digit/, '').replace('Arrow', '↑').replace('↑Up', '↑').replace('↑Down', '↓').replace('↑Left', '←').replace('↑Right', '→').replace('Space', 'Espacio').replace('Escape', 'Esc');
+  return code.replace(/^Key/, '').replace(/^Digit/, '').replace('Arrow', '↑').replace('↑Up', '↑').replace('↑Down', '↓').replace('↑Left', '←').replace('↑Right', '→').replace('Space', 'Espacio').replace('Escape', 'Esc').replace('Backspace', 'Retroceso');
 }

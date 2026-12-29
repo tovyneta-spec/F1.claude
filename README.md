@@ -11,8 +11,9 @@ Uso privado. Repositorio de trabajo: `f1.claude`.
 | 2 | Físicas, pista de pruebas, teclado y telemetría ([docs/FASE2.md](docs/FASE2.md)) | Aprobada |
 | 3 | Prueba mínima de red: dos coches en dos navegadores ([docs/FASE3.md](docs/FASE3.md)) | Aprobada |
 | 4 | Coche definitivo generado por código, 10 decoraciones ([docs/FASE4.md](docs/FASE4.md)) | Aprobada |
-| 5 | Circuito Sierra 125: 18 curvas, barreras, atajos y entorno ([docs/FASE5.md](docs/FASE5.md)) | Pendiente de visto bueno |
-| 6-9 | HUD/sonido, salas online, bots, publicación | — |
+| 5 | Circuito Sierra 125: 18 curvas, barreras, atajos y entorno ([docs/FASE5.md](docs/FASE5.md)) | Aprobada |
+| 6 | HUD, cámaras, sonido y contrarreloj ([docs/FASE6.md](docs/FASE6.md)) | Pendiente de visto bueno |
+| 7-9 | Salas online, bots, publicación | — |
 
 ## Requisitos
 
@@ -33,7 +34,9 @@ http://localhost:5173 en Chrome o Safari.
 
 - `?auto=1`: el coche lo conduce un piloto automático (pruebas y capturas).
 - `?auto=1&pace=0.98`: piloto automático más rápido.
-- `?calidad=alta|media|baja`: sombras, efectos y densidad del entorno (por defecto, alta).
+- `?calidad=alta|media|baja`: sombras, efectos y densidad del entorno. Sin él, se
+  usa la de los ajustes (por defecto, automática según tu equipo).
+- `?bench=1`: prueba de rendimiento de 45 s con informe (también en Pausa → Medir FPS).
 - `?pista=pruebas`: la pista de pruebas de las fases 2 a 4.
 
 Photobooth del coche (fase 4): http://localhost:5173/photobooth.html. Teclas
@@ -75,6 +78,7 @@ Incluyen los seis valores de referencia del coche (±10 %), estabilidad numéric
 el circuito (geometría, trazada, barreras y atajos),
 una vuelta con piloto automático, una vuelta conduciendo solo con teclas digitales,
 la red (protocolo, reloj, red simulada, interpolación, choques y servidor real) y
+el sonido (frecuencia del V10, saturación), la resolución dinámica y
 el coche (presupuesto de triángulos, medidas, piezas cerradas sin huecos y nada
 dentro de las ruedas, también con la dirección girada).
 
@@ -98,10 +102,11 @@ node tools/e2e/net2.cjs e2e-out 45
 | Marchas (sin cambio automático) | E / Q |
 | DRS (en zona) | Espacio |
 | Volver a pista | R |
+| Reiniciar vuelta (salida lanzada) | Retroceso |
 | Cámara | C |
 | Telemetría | T |
 | Ayudas: ABS, TC, ESC, cambio, trazada | 1 2 3 4 5 |
-| Pausa y teclas | Esc |
+| Pausa, gráficos, sonido y teclas | Esc |
 
 ## Estructura
 
@@ -114,6 +119,7 @@ apps/client            ← juego en el navegador (Vite + Three.js)
 apps/server            ← servidor de salas (Node + WebSocket)
 tests/                 ← Vitest
 tools/screens          ← capturas automáticas con Playwright
+tools/audio            ← WAV del motor y análisis de su espectro
 tools/photobooth       ← capturas del coche (5 vistas y galería)
 tools/e2e              ← prueba de red con dos navegadores
 ```

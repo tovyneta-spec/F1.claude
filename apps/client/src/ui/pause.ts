@@ -3,10 +3,18 @@ import type { Aids, Vehicle } from '@v10/physics';
 import type { CompoundId } from '../../../../config/car.config';
 
 import { randomRoomCode, ROOM_CODE_RE } from '@v10/shared';
-
-export interface PauseState { line: boolean }
+import type { Settings } from '../core/settings';
+import type { Quality } from '../render/environment';
 
 export const NAME_KEY = 'v10club.name.v1';
+
+/** Recarga con parámetros cambiados (null los quita). */
+export function reloadWith(p: Record<string, string | null>) {
+  const u = new URL(location.href);
+  for (const [k, v] of Object.entries(p)) if (v === null) u.searchParams.delete(k); else u.searchParams.set(k, v);
+  history.replaceState(null, '', u);
+  location.reload();
+}
 
 /** Entra en una sala (o sale con null): cambia la dirección y recarga. */
 export function goToRoom(code: string | null) {
@@ -14,13 +22,13 @@ export function goToRoom(code: string | null) {
   location.reload();
 }
 
-/** Pausa provisional con ayudas, compuesto y teclas reconfigurables. */
+/** Pausa y ajustes: gráficos, sonido, ayudas, neumáticos y teclas. */
 export class PauseMenu {
   readonly root: HTMLElement;
   visible = false;
   private waiting: Action | null = null;
 
-  constructor(parent: HTMLElement, private input: Input, private car: Vehicle, private state: PauseState, private onChange: () => void, private room: string | null = null) {
+  constructor(parent: HTMLElement, private input: Input, private car: Vehicle, private settings: Settings, private quality: Quality, private onChange: () => void, private room: string | null = null) {
     this.root = document.createElement('div');
     this.root.className = 'overlay';
     parent.appendChild(this.root);
@@ -36,18 +44,26 @@ export class PauseMenu {
     this.root.innerHTML = `
       <div class="panel">
         <h2>Pausa</h2>
-        <div style="color:var(--dim);font-size:13px">Pista de pruebas · prueba de red</div>
         <h4>Online</h4>
         <div class="opt">Tu nombre <input class="btn name" maxlength="20" placeholder="Piloto" value="${(localStorage.getItem(NAME_KEY) ?? '').replace(/"/g, '')}"></div>
         ${this.room
           ? `<div class="opt">Sala <b class="mono">${this.room}</b><span class="keys"><button class="btn copy">Copiar enlace</button><button class="btn leave">Salir</button></span></div>`
           : `<div class="opt">Correr con amigos<span class="keys"><button class="btn create">Crear sala</button><input class="btn code" maxlength="5" placeholder="CÓDIGO" style="width:80px;text-transform:uppercase"><button class="btn join">Entrar</button></span></div>`}
+        <h4>Gráficos</h4>
+        <div class="opt">Calidad <span class="keys"><select class="btn quality">
+          ${([['auto', `Automática (${this.settings.quality === 'auto' ? this.quality : this.settings.autoQuality ?? 'detectar'})`], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']]).map(([v, n]) => `<option value="${v}" ${this.settings.quality === v ? 'selected' : ''}>${n}</option>`).join('')}
+          </select></span></div>
+        <div class="opt">Resolución dinámica ${sw('dynamicRes', this.settings.dynamicRes)}</div>
+        <div class="opt">Prueba de rendimiento (45 s) <button class="btn bench-run">Medir FPS</button></div>
+        <h4>Sonido</h4>
+        ${([['master', 'General'], ['engine', 'Motores'], ['effects', 'Efectos']] as const).map(([k, n]) => `<div class="opt">${n} <input type="range" min="0" max="1" step="0.05" value="${this.settings.volumes[k]}" data-vol="${k}"></div>`).join('')}
         <h4>Ayudas</h4>
         <div class="opt">ABS ${sw('abs', aids.abs)}</div>
         <div class="opt">Control de tracción ${sw('tc', aids.tc)}</div>
         <div class="opt">Control de estabilidad ${sw('esc', aids.esc)}</div>
         <div class="opt">Cambio automático ${sw('autoShift', aids.autoShift)}</div>
-        <div class="opt">Trazada con color de frenada ${sw('line', this.state.line)}</div>
+        <div class="opt">Trazada con color de frenada ${sw('line', this.settings.line)}</div>
+        ${this.room ? '' : `<div class="opt">Fantasma de tu mejor vuelta ${sw('ghost', this.settings.ghost)}</div>`}
         <h4>Neumáticos</h4>
         <div class="opt">Compuesto
           <select class="btn compound">
@@ -59,11 +75,22 @@ export class PauseMenu {
       </div>`;
     this.root.querySelectorAll<HTMLButtonElement>('[data-aid]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.aid!;
-      if (id === 'line') this.state.line = !this.state.line;
+      if (id === 'line' || id === 'ghost' || id === 'dynamicRes') this.settings[id] = !this.settings[id];
       else (aids as unknown as Record<string, boolean>)[id] = !(aids as unknown as Record<string, boolean>)[id as keyof Aids];
       this.onChange();
       this.render();
     }));
+    this.root.querySelectorAll<HTMLInputElement>('[data-vol]').forEach((r) => r.addEventListener('input', () => {
+      this.settings.volumes[r.dataset.vol as keyof Settings['volumes']] = Number(r.value);
+      this.onChange();
+    }));
+    this.root.querySelector('.quality')!.addEventListener('change', (e) => {
+      this.settings.quality = (e.target as HTMLSelectElement).value as Settings['quality'];
+      this.settings.autoQuality = null;
+      this.onChange();
+      reloadWith({ calidad: null });
+    });
+    this.root.querySelector('.bench-run')!.addEventListener('click', () => reloadWith({ bench: '1' }));
     const q = <T extends HTMLElement>(sel: string) => this.root.querySelector<T>(sel);
     q<HTMLInputElement>('.name')?.addEventListener('change', (e) => localStorage.setItem(NAME_KEY, (e.target as HTMLInputElement).value.trim().slice(0, 20)));
     q('.create')?.addEventListener('click', () => goToRoom(randomRoomCode()));
@@ -83,9 +110,9 @@ export class PauseMenu {
       const a = k.dataset.act as Action;
       this.waiting = a;
       this.render();
-      this.input.rebind(a, () => { this.waiting = null; this.render(); });
+      this.input.rebind(a, () => { this.waiting = null; this.onChange(); this.render(); });
     }));
-    this.root.querySelector('.reset-keys')!.addEventListener('click', () => { this.input.resetDefaults(); this.render(); });
+    this.root.querySelector('.reset-keys')!.addEventListener('click', () => { this.input.resetDefaults(); this.onChange(); this.render(); });
     this.root.querySelector('.close')!.addEventListener('click', () => this.toggle());
   }
 }

@@ -11,6 +11,8 @@ export interface LapRecord {
   penalty: number;
 }
 
+export interface SavedBest { lap: LapRecord; sectors: number[]; trace: (number | null)[] }
+
 /** Penalización por atajar en una zona marcada. */
 export const CUT_PENALTY = 3;
 /** Sin paso limpio previo, se compara con el tiempo ideal de la zona más este margen. */
@@ -65,6 +67,35 @@ export class LapTimer {
     if (Number.isNaN(t0)) return null;
     const ref = Number.isNaN(t1) ? t0 : t0 + (t1 - t0) * u;
     return time - this.lapStart - ref;
+  }
+
+  /** Abandona la vuelta en curso: el crono vuelve a empezar en el próximo paso por meta. */
+  abort() {
+    this.lapStart = this.sectorStart = this.lastS = NaN;
+    this.sector = 0;
+    this.currentSectors = [];
+    this.valid = true;
+    this.penalty = 0;
+    this.warnedLimits = false;
+    this.zone = -1;
+    this.zoneCut = false;
+    this.sectorColors = this.track.meta.sectors.map(() => 'none');
+    this.trace.fill(NaN);
+  }
+
+  /** Récord para guardar entre sesiones (mejor vuelta, sectores y tiempos de paso). */
+  exportBest(): SavedBest | null {
+    if (!this.best || !this.bestTrace) return null;
+    return { lap: this.best, sectors: this.bestSectors.slice(), trace: Array.from(this.bestTrace, (t) => (Number.isNaN(t) ? null : Math.round(t * 1000) / 1000)) };
+  }
+
+  /** Recupera un récord guardado; lo ignora si no corresponde a esta pista. */
+  importBest(b: SavedBest): boolean {
+    if (!b || !Array.isArray(b.trace) || b.trace.length !== this.trace.length || !(b.lap?.time > 0) || !Array.isArray(b.lap.sectors) || !Array.isArray(b.sectors)) return false;
+    this.best = b.lap;
+    this.bestSectors = b.sectors.slice();
+    this.bestTrace = Float64Array.from(b.trace, (t) => t ?? NaN);
+    return true;
   }
 
   /** Avanza con el recorrido actual. Devuelve true si se ha cerrado una vuelta. */

@@ -1,0 +1,36 @@
+import type { Aids } from '@v10/physics';
+import type { CompoundId } from '../../../../config/car.config';
+import type { Volumes } from '../audio/gameAudio';
+import type { CameraMode } from '../render/cameras';
+import type { Quality } from '../render/environment';
+
+export interface Settings {
+  quality: 'auto' | Quality;
+  /** Nivel que ha elegido la detección automática (null = aún sin probar). */
+  autoQuality: Quality | null;
+  dynamicRes: boolean;
+  volumes: Volumes;
+  aids: Aids;
+  line: boolean;
+  ghost: boolean;
+  compound: CompoundId;
+  camera: CameraMode;
+}
+
+const KEY = 'v10club.ajustes.v1';
+const DEFAULTS: Settings = {
+  quality: 'auto', autoQuality: null, dynamicRes: true,
+  volumes: { master: 0.7, engine: 0.8, effects: 0.8 },
+  aids: { abs: true, tc: true, esc: true, autoShift: true },
+  line: true, ghost: true, compound: 'medium', camera: 'chase',
+};
+
+export function loadSettings(): Settings {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    return { ...DEFAULTS, ...s, volumes: { ...DEFAULTS.volumes, ...s.volumes }, aids: { ...DEFAULTS.aids, ...s.aids } };
+  } catch { return structuredClone(DEFAULTS); }
+}
+export function saveSettings(s: Settings) {
+  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* navegación privada: no se guarda */ }
+}
