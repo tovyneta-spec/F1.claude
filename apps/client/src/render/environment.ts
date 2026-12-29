@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { MotionBlurPass } from './motionBlur';
 import { bakeSky, HORIZON } from './sky';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 
@@ -48,6 +49,8 @@ export class Environment {
   private readonly sunDir = new THREE.Vector3();
   private csm: CSM | null = null;
   private composer: EffectComposer | null = null;
+  /** Desenfoque de movimiento (alta y media). */
+  blur: MotionBlurPass | null = null;
   private fxaa: ShaderPass | null = null;
   private lastProj = '';
   private resScale = 1;
@@ -124,6 +127,11 @@ export class Environment {
       comp.addPass(ao);
     }
     const w = window.innerWidth, h = window.innerHeight, pr = this.renderer.getPixelRatio();
+    if (this.quality !== 'baja') {
+      for (const rt of [comp.renderTarget1, comp.renderTarget2]) rt.depthTexture = new THREE.DepthTexture(rt.width, rt.height, THREE.UnsignedIntType);
+      this.blur = new MotionBlurPass(camera, this.quality === 'alta' ? 10 : 6);
+      comp.addPass(this.blur);
+    }
     if (this.quality !== 'baja') comp.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.5, 1.2));
     comp.addPass(new OutputPass());
     if (this.quality === 'alta') comp.addPass(new ShaderPass(GradeShader));

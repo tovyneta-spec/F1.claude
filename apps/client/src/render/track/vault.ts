@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { weathered } from '../pbr';
 import { mergeGeometries, placed } from './common';
 import { foliageMaterial } from './foliage';
 
@@ -64,7 +65,7 @@ export class Batch {
   /** Piezas que brillan: su color puede pasar de 1. */
   glow(zone: string, ...g: THREE.BufferGeometry[]) { Batch.push(this.light, zone, g); }
   build(group: THREE.Group, shadow: (zone: string) => boolean) {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.08, side: THREE.DoubleSide });
+    const mat = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.08, side: THREE.DoubleSide }), 0.45);
     const lit = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     for (const [zone, l] of this.solid) {
       const m = new THREE.Mesh(mergeGeometries(l), mat);

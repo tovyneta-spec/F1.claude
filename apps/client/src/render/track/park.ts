@@ -7,6 +7,7 @@ import { crowdMesh, nearStand, type Person } from './facilities';
 import { buildGreenhouse } from './greenhouse';
 import { buildRiver } from './river';
 import { terrainY } from './scenery';
+import { Stalls } from './stalls';
 import { Batch, lum, rib, waterMaterial, type Frame } from './vault';
 
 export interface Park {
@@ -151,10 +152,7 @@ export function buildPark(track: Track, density: number, quality: Quality, crowd
   bl.computeBoundingSphere(); bl.castShadow = true; bl.userData.sinAO = true; group.add(bl);
 
   // ── Zonas de fans: camiones de comida, puestos con toldo, sombrillas y gente
-  const truck = (p: THREE.Vector3, yaw: number, c: number, z: string) => {
-    batch.add(z, placed(box(6, 2.6, 2.6, 0, 0.7, 0), p, yaw, c), placed(box(1.6, 1.9, 2.4, 3.7, 0.7, 0), p, yaw, PALE), placed(box(4, 0.12, 1.6, -0.4, 2.7, 1.9), p, yaw, 0xf4f6f7), placed(box(5.4, 0.7, 1.8, 0, 0, 0), p, yaw, 0x20272d));
-    batch.glow(z, placed(new THREE.PlaneGeometry(3.6, 1.1).translate(-0.4, 2.05, 1.32), p, yaw, lum(0xffd08a, 1.3)));
-  };
+  const stalls = new Stalls(batch), truck = (p: THREE.Vector3, yaw: number, c: number, z: string) => stalls.truck(z, p, yaw, c);
   items('camion').forEach((d, k) => { const { p, yaw } = spot(d); truck(p, yaw, FUN[k % 5], 'Ola'); stands(p.clone().add(new V3(Math.sin(yaw) * 5, 0, Math.cos(yaw) * 5)), 5, 9); });
   const fanZones: [string, number, number][] = [['T1', 60, 1], ['T2', 75, 1], ['T4', 0, 1], ['T6', 25, 1], ['T10', -10, 1], ['T12', 0, 1], ['T13', 60, 1], ['T14', 20, 1], ['T16', -60, 1], ['T16', 40, -1], ['T3', 40, -1], ['T7', 45, -1], ['T15', 10, -1], ['T1', -230, -1], ['T1', -330, -1], ['T4', -30, -1], ['T5', 0, -1], ['T8', 0, 1], ['T9', -10, -1], ['T9', 60, 1], ['T11', 60, -1], ['T12', -90, 1], ['T17', 80, 1]];
   for (const [name, ds, side] of fanZones) {
@@ -163,15 +161,12 @@ export function buildPark(track: Track, density: number, quality: Quality, crowd
       const c = placeAt(track, s, side * (wall(s, side) + e));
       if (!free(c.pos.x, c.pos.z, 15)) continue;
       taken.push({ x: c.pos.x, z: c.pos.z, r: 14 });
-      const yaw = c.yaw - (side * Math.PI) / 2 + Math.PI, right = new V3(Math.cos(yaw), 0, -Math.sin(yaw)), fwd = new V3(Math.sin(yaw), 0, Math.cos(yaw));
+      // Los mostradores miran a la pista
+      const yaw = c.yaw - (side * Math.PI) / 2, right = new V3(Math.cos(yaw), 0, -Math.sin(yaw)), fwd = new V3(Math.sin(yaw), 0, Math.cos(yaw));
       const put = (a: number, b: number) => { const q = c.pos.clone().addScaledVector(right, a).addScaledVector(fwd, b); return ground(q.x, q.z); };
       truck(put(-9, -4), yaw, FUN[Math.floor(rand() * 5)], z);
-      for (let k = 0; k < 3; k++) { // puesto: mostrador, postes y toldo a rayas
-        const p = put(-1 + k * 5, -5), col = FUN[(k + ds + 100) % 5];
-        batch.add(z, placed(box(4, 1.1, 1.2, 0, 0, 0.6), p, yaw, PALE), placed(box(4, 2.8, 0.15, 0, 0, -1), p, yaw, col));
-        for (let q = 0; q < 6; q++) batch.add(z, placed(new THREE.BoxGeometry(0.72, 0.1, 3.2).rotateX(0.22).translate(-1.8 + q * 0.72, 3, 0.4), p, yaw, q % 2 ? 0xf4f6f7 : col));
-      }
-      for (let k = 0; k < 6; k++) { const p = put(-9 + k * 3.6, 3 + (k % 2) * 4); batch.add(z, placed(box(0.08, 2.4, 0.08), p, 0, PALE), placed(new THREE.ConeGeometry(1.7, 0.7, 8).translate(0, 2.6, 0), p, 0, FUN[k % 5]), placed(new THREE.CylinderGeometry(0.7, 0.7, 0.08, 10).translate(0, 0.9, 0), p, 0, PALE)); }
+      for (let k = 0; k < 3; k++) stalls.stall(z, put(-1 + k * 5, -5), yaw, FUN[(k + ds + 1000) % 5]);
+      for (let k = 0; k < 6; k++) stalls.parasol(z, put(-9 + k * 3.6, 3 + (k % 2) * 4), FUN[k % 5]);
       stands(c.pos, 13, 45);
       break;
     }
@@ -254,6 +249,7 @@ export function buildPark(track: Track, density: number, quality: Quality, crowd
   }
 
   // Sombras: todas en alta; en media, solo túnel, invernadero e hitos; en baja, ninguna del parque
+  stalls.build(group);
   batch.build(group, (z) => quality === 'alta' || (quality === 'media' && ['tunel', 'invernadero', 'hitos'].includes(z)));
   if (quality === 'baja') group.traverse((o) => { o.castShadow = false; });
   // Público por tercios de vuelta: tres mallas que se descartan enteras

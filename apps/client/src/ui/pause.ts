@@ -87,7 +87,7 @@ export class PauseMenu {
       case 'graficos': {
         const auto = s.quality === 'auto' ? this.quality : s.autoQuality;
         return row('Calidad', pick('quality', [['auto', 'Automática'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], s.quality)) + (s.quality === 'auto' && auto ? `<p>En este equipo, la automática usa la ${auto}.</p>` : '')
-          + row('Resolución dinámica', sw('dynamicRes', s.dynamicRes)) + (this.room ? '' : row('Prueba de rendimiento, 45 s', '<button class="act bench-run">Medir FPS</button>'))
+          + row('Resolución dinámica', sw('dynamicRes', s.dynamicRes)) + (this.quality === 'baja' ? '' : row('Desenfoque de movimiento', sw('motionBlur', s.motionBlur))) + (this.room ? '' : row('Prueba de rendimiento, 45 s', '<button class="act bench-run">Medir FPS</button>'))
           + '<p>Al cambiar la calidad se recarga el juego.</p>';
       }
       case 'sonido': return ([['master', 'General'], ['engine', 'Motores'], ['effects', 'Efectos']] as const).map(([k, n]) => row(n, `<input type="range" min="0" max="1" step="0.05" value="${s.volumes[k]}" data-vol="${k}" aria-label="${n}">`)).join('');
@@ -102,7 +102,7 @@ export class PauseMenu {
     all('[data-tab]', (e) => { this.tab = e.dataset.tab as Tab; this.waiting = null; this.render(); });
     all('[data-aid]', (e) => {
       const id = e.dataset.aid!;
-      if (id === 'line' || id === 'ghost' || id === 'dynamicRes') this.settings[id] = !this.settings[id];
+      if (id === 'line' || id === 'ghost' || id === 'dynamicRes' || id === 'motionBlur') this.settings[id] = !this.settings[id];
       else this.settings.aids[id as keyof Aids] = !this.settings.aids[id as keyof Aids];
       changed();
     });

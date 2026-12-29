@@ -31,7 +31,7 @@ import { Telemetry } from './ui/telemetry';
 import { PauseMenu, NAME_KEY, goToRoom, reloadWith } from './ui/pause';
 import { MainMenu } from './ui/menu';
 import { Studio } from './render/studio';
-import { Podium, parked } from './render/podium';
+import { Podium, parked, type Winner } from './render/podium';
 import { Lobby, hex } from './ui/lobby';
 import { RaceHud } from './ui/raceHud';
 import { NetClient } from './net/netClient';
@@ -524,6 +524,12 @@ function mapDots(): MapDot[] {
   if (!watchingOnly()) dots.push(me);
   return dots;
 }
+/** Dónde hay coches (a ras de suelo): el desenfoque los deja nítidos. */
+function* carSpots() {
+  const h = car.cfg.cgHeight;
+  if (!watchingOnly()) yield { x: tPos.x, y: tPos.y - h, z: tPos.z };
+  if (remotes) for (const r of remotes.remotes.values()) if (r.valid) yield { x: r.sample.pos.x, y: r.sample.pos.y - h, z: r.sample.pos.z };
+}
 const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion();
 const wPos = new THREE.Vector3(), wQuat = new THREE.Quaternion(), NOWHERE = new THREE.Vector3(0, -1e6, 0);
 if (lobby) lobby.onProfile = (name, l) => { if (scripted) return; localStorage.setItem(NAME_KEY, name); settings.livery = l; saveSettings(settings); };
@@ -669,6 +675,10 @@ function advance(draw: boolean) {
   guide?.update({ s: proj.s, speed: car.telemetry.speed, drsZone: track.inDrsZone(proj.s), drsOpen: car.drsPos > 0.5 }, now, !screen && !pause.visible);
   tele.draw();
   const t1 = performance.now();
+  if (env.blur) {
+    env.blur.enabled = settings.motionBlur && !screen && !podium && !paused;
+    if (env.blur.enabled) env.blur.setCars(carSpots());
+  }
   env.render(rig.camera);
   if (settings.dynamicRes && !pause.visible && !probe && governor?.frame(frameMs)) env.setResolution(governor.scale);
   const probed = probe?.frame(frameMs);
@@ -679,4 +689,4 @@ function advance(draw: boolean) {
 requestAnimationFrame(() => { frame(); requestAnimationFrame(() => document.getElementById('splash')?.remove()); });
 
 // Ganchos para pruebas automáticas (capturas): ?auto=1 conduce con un piloto simple.
-(window as unknown as Record<string, unknown>).__v10 = { car, coach, guide, get easy() { return easy; }, respawn, track, park, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env, menu, get podium() { return podium; } };
+(window as unknown as Record<string, unknown>).__v10 = { car, coach, guide, get easy() { return easy; }, respawn, track, park, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env, menu, get podium() { return podium; }, showPodium(first: Winner[]) { podium = new Podium(env.scene, track, car, first); env.prepare(env.scene); } };

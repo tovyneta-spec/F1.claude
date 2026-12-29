@@ -1,22 +1,11 @@
 import * as THREE from 'three';
 import type { Track } from '@v10/track';
-import { strip } from '../trackMesh';
 import { checkerTexture } from '../textures';
-import { groundMaterial } from '../pbr';
+import { weathered } from '../pbr';
+import { buildPits, canvasTex } from './pits';
 import { box, clearance, groundY, inPitArea, mergeGeometries, placeAt, placed, projectPoint, rng, themeColor } from './common';
 
 const GRAPHITE = 0x2b3135, WHITE = 0xf4f6f7, PETROL = 0x1c5f78;
-
-function canvasTex(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void, repeat = false) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  draw(c.getContext('2d')!);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
 
 export interface Facilities {
   group: THREE.Group;
@@ -47,56 +36,6 @@ export function buildFacilities(track: Track, density = 1): Facilities {
       if (info !== lastInfo) { lastInfo = info; screens.forEach((s) => s(info, time)); }
     },
   };
-}
-
-/** Carril de boxes detrás del muro y edificio de garajes (solo decorado: las paradas quedan fuera del alcance). */
-function buildPits(track: Track, pits: { from: number; to: number; side: 1 | -1 }, group: THREE.Group) {
-  const side = pits.side;
-  const inPits = (i: number) => { const s = track.s[i]; return pits.from <= pits.to ? s >= pits.from && s <= pits.to : s >= pits.from || s <= pits.to; };
-  const wall = (i: number) => (side > 0 ? track.barrierL[i] : track.barrierR[i]);
-  const lane = strip(track, (i) => side * (wall(i) + 0.6), (i) => side * (wall(i) + 12), inPits, 0.02, 14, 14, undefined, false);
-  const laneMesh = new THREE.Mesh(lane, groundMaterial('ASFALTO', 2.5, { color: new THREE.Color(1.2, 1.2, 1.2) }));
-  laneMesh.receiveShadow = true;
-  group.add(laneMesh);
-  // Línea blanca del carril
-  const line = strip(track, (i) => side * (wall(i) + 6.1), (i) => side * (wall(i) + 6.3), inPits, 0.03, 10, undefined, undefined, false);
-  group.add(new THREE.Mesh(line, new THREE.MeshStandardMaterial({ color: WHITE, roughness: 0.6 })));
-
-  const len = ((pits.to - pits.from) + track.length) % track.length;
-  const GW = 12; // ancho de garaje
-  const count = Math.floor(len / GW);
-  const body: THREE.BufferGeometry[] = [];
-  const doorGeo: THREE.BufferGeometry[] = [];
-  for (let k = 0; k < count; k++) {
-    const s = pits.from + (k + 0.5) * GW;
-    const i = track.indexAt(((s % track.length) + track.length) % track.length);
-    const p = placeAt(track, s, side * (wall(i) + 13 + 7));
-    const yaw = p.yaw;
-    const tw = -side; // hacia la pista en X local
-    body.push(placed(box(14, 8, GW - 0.05), p.pos, yaw, GRAPHITE));
-    body.push(placed(box(14.4, 1.2, GW, 0, 8, 0), p.pos, yaw, WHITE));
-    body.push(placed(box(14.6, 0.6, GW, 0, 9.2, 0), p.pos, yaw, PETROL));
-    // Piso de hospitalidad con cristal oscuro y voladizo sobre el carril
-    body.push(placed(box(12, 3.5, GW, tw * 1, 9.8, 0), p.pos, yaw, 0x3d4a52));
-    body.push(placed(box(18, 0.4, GW, tw * 2, 13.3, 0), p.pos, yaw, WHITE));
-    // Puerta del garaje hacia la pista
-    const door = new THREE.PlaneGeometry(GW - 1.4, 5.5);
-    door.translate(0, 2.75, 0);
-    const dpos = placeAt(track, s, side * (wall(i) + 12.95)).pos;
-    doorGeo.push(placed(door, dpos, yaw - side * Math.PI / 2));
-  }
-  const bm = new THREE.Mesh(mergeGeometries(body), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }));
-  bm.castShadow = true; bm.receiveShadow = true;
-  group.add(bm);
-  const doorTex = canvasTex(256, 128, (ctx) => {
-    ctx.fillStyle = '#d9dee1'; ctx.fillRect(0, 0, 256, 128);
-    ctx.fillStyle = '#b9c1c6';
-    for (let y = 0; y < 128; y += 8) ctx.fillRect(0, y, 256, 2);
-    ctx.fillStyle = '#1c5f78'; ctx.fillRect(0, 0, 256, 18);
-  });
-  const dm = new THREE.Mesh(mergeGeometries(doorGeo), new THREE.MeshStandardMaterial({ map: doorTex, roughness: 0.5, metalness: 0.4 }));
-  dm.receiveShadow = true;
-  group.add(dm);
 }
 
 /** Portal de meta en grafito y blanco con bandas azul petróleo, rótulo, banda LED y semáforo de salida. */
@@ -278,7 +217,10 @@ function posOf(track: Track, p: string): number {
 
 /** Gradas a lo largo de la pista con público instanciado (cuadros con silueta) que se mueve. */
 function buildGrandstands(track: Track, group: THREE.Group, density: number): { uniforms: { uTime: { value: number } } } {
-  const seatMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  const seatMat = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), 0.7);
+  // Butaca de plástico: asiento y respaldo (el respaldo mira a la pista, −z en el módulo)
+  const chair = mergeGeometries([new THREE.PlaneGeometry(0.5, 0.42).rotateX(-Math.PI / 2 - 0.08).translate(0, 0.4, 0), new THREE.PlaneGeometry(0.5, 0.42).rotateX(0.14).translate(0, 0.62, 0.23), box(0.06, 0.4, 0.3, 0, 0, 0.08)]);
+  const chairMat = new THREE.MeshStandardMaterial({ roughness: 0.38, side: THREE.DoubleSide });
   const uniforms = { uTime: { value: 0 } };
   const span = (s: number, d: number) => {
     const a = track.pointAt(s - 1.5, d).pos, b = track.pointAt(s + 1.5, d).pos;
@@ -287,7 +229,7 @@ function buildGrandstands(track: Track, group: THREE.Group, density: number): { 
   const rand = rng(125);
   for (const st of STANDS) {
     const seat: THREE.BufferGeometry[] = [];
-    const people: Person[] = [];
+    const people: Person[] = [], chairs: { pos: THREE.Vector3; yaw: number; col: number }[] = [];
     const a = posOf(track, st.from), b = posOf(track, st.to);
     if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
     const len = ((b - a) + track.length) % track.length;
@@ -307,28 +249,51 @@ function buildGrandstands(track: Track, group: THREE.Group, density: number): { 
         // En curva las filas exteriores son más largas: el módulo mide lo que hay de verdad entre vecinos
         const w = span(s, st.side * (e + r * 0.85));
         if (w < 0.5) continue;
-        seat.push(placed(box(w + 0.04, h + 2, 0.86, 0, -2, 0), p.pos, yaw, stepCol));
+        const mod = Math.round(x / 3), aisle = mod % 6 === 3;
+        seat.push(placed(box(w + 0.04, h + 2, 0.86, 0, -2, 0), p.pos, yaw, st.terrace || density <= 0.3 ? stepCol : 0x9da19d));
+        if (aisle) seat.push(placed(box(1.1, 0.25, 0.42, 0, h, 0.2), p.pos, yaw, 0xc3c6c0), placed(box(1.1, 0.02, 0.06, 0, h, -0.4), p.pos, yaw, 0xe8c33c));
         if (st.terrace && r % 3 === 2) continue; // franja de jardín sin público
         const seats = Math.max(1, Math.round(w / 0.74));
         for (let q = 0; q < seats; q++) {
+          const lat = (q - (seats - 1) / 2) * (w / seats);
+          if (aisle && Math.abs(lat) < 0.8) continue;
+          if (density > 0.3 && !st.terrace) chairs.push({ pos: p.pos.clone().add(new THREE.Vector3(lat, h, 0.08).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw)), yaw, col: stepCol === 0xd9dee1 ? 0xe6e8e6 : stepCol });
           if (rand() > 0.88 * density) continue; // asientos vacíos
-          const off = new THREE.Vector3((q - (seats - 1) / 2) * (w / seats) + (rand() - 0.5) * 0.15, h, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+          const off = new THREE.Vector3(lat + (rand() - 0.5) * 0.15, h, -0.12).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
           people.push({ pos: p.pos.clone().add(off), yaw });
         }
       }
+      // Barandilla delantera
+      const fr = placeAt(track, s, st.side * (e - 0.75)), fy = fr.yaw - st.side * Math.PI / 2 + Math.PI, fw = span(s, st.side * (e - 0.75)) + 0.04;
+      for (const y of [0.55, 1.1]) seat.push(placed(box(fw, 0.05, 0.05, 0, y, 0), fr.pos, fy, 0x9aa3a6));
+      seat.push(placed(box(0.05, 1.12, 0.05), fr.pos, fy, 0x9aa3a6));
       // Cubierta sobre postes
       const roofP = placeAt(track, s, st.side * (e + st.rows * 0.42));
       const yawR = roofP.yaw - st.side * Math.PI / 2 + Math.PI;
       if (st.roof === 'sin') continue;
       const mod = Math.floor(x / 9), lift = st.roof === 'ola' ? Math.sin(x * 0.16) * 0.9 : st.roof === 'velas' ? (mod % 2) * 0.9 : 0;
       const roofCol = st.roof === 'velas' ? [col.getHex(), WHITE, 0xf2bd52][mod % 3] : st.roof === 'ola' ? col.getHex() : WHITE;
-      seat.push(placed(box(span(s, st.side * (e + st.rows * 0.9)) + 0.05, 0.25, st.rows * 0.95 + 1.5, 0, st.rows * 0.5 + 4.2 + lift, 0), roofP.pos, yawR, roofCol));
-      if (Math.round(x / 3) % 4 === 0) seat.push(placed(box(0.2, st.rows * 0.5 + 4.2, 0.2, 0, 0, -st.rows * 0.42), roofP.pos, yawR, 0x485f69));
+      const rw = span(s, st.side * (e + st.rows * 0.9)) + 0.05, D = st.rows * 0.95 + 1.5, Y = st.rows * 0.5 + 4.2 + lift, top = (g: THREE.BufferGeometry, c: number) => seat.push(placed(g, roofP.pos, yawR, c));
+      top(box(rw, 0.16, D, 0, Y + 0.12, 0), roofCol); top(box(rw, 0.42, 0.1, 0, Y - 0.12, -D / 2), col.getHex());
+      top(box(0.09, 0.14, D - 0.2, 0, Y, 0), 0x7d868a); // correa bajo la chapa
+      if (Math.round(x / 3) % 4 === 0) { // pórtico: pilar, viga en celosía y tornapunta
+        const z0 = st.rows * 0.42, steel = 0x59666c;
+        top(box(0.26, Y + 1, 0.26, 0, -1, z0), steel);
+        for (const y of [Y - 0.75, Y - 0.12]) top(box(0.14, 0.12, D - 0.6, 0, y, 0), steel);
+        for (let q = 0; q < 6; q++) top(new THREE.BoxGeometry(0.08, 0.08, 1.15 * ((D - 0.8) / 7)).rotateX(q % 2 ? 0.5 : -0.5).translate(0, Y - 0.38, -D / 2 + 0.7 + (q + 0.5) * ((D - 1.2) / 6)), steel);
+        top(new THREE.BoxGeometry(0.12, 0.12, 3).rotateX(-0.9).translate(0, Y - 1.9, z0 - 1), steel);
+      }
     }
     if (!seat.length) continue;
     const sm = new THREE.Mesh(mergeGeometries(seat), seatMat);
     sm.castShadow = true; sm.receiveShadow = true;
     group.add(sm);
+    if (chairs.length) {
+      const im = new THREE.InstancedMesh(chair, chairMat, chairs.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
+      chairs.forEach((h, k) => { im.setMatrixAt(k, m.compose(h.pos, q.setFromAxisAngle(up, h.yaw), one)); im.setColorAt(k, c.setHex(h.col)); });
+      im.computeBoundingSphere(); im.receiveShadow = true; im.userData.sinAO = true; im.name = 'butacas';
+      group.add(im);
+    }
     if (people.length) group.add(crowdMesh(people, uniforms, rand));
   }
   return { uniforms };

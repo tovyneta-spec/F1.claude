@@ -13,6 +13,8 @@ export interface Settings {
   /** Versión de los gráficos con la que se midió `autoQuality`: si cambia, se mide otra vez. */
   autoRev: number;
   dynamicRes: boolean;
+  /** Desenfoque de movimiento (calidades alta y media). */
+  motionBlur: boolean;
   volumes: Volumes;
   /** Principiante: todas las ayudas, más las que frenan y corrigen. Experto: las de `aids`. */
   level: Level;
@@ -28,9 +30,9 @@ export interface Settings {
 }
 
 const KEY = 'v10club.ajustes.v1';
-const GRAPHICS_REV = 12;
+const GRAPHICS_REV = 13;
 const DEFAULTS: Settings = {
-  quality: 'auto', autoQuality: null, autoRev: GRAPHICS_REV, dynamicRes: true,
+  quality: 'auto', autoQuality: null, autoRev: GRAPHICS_REV, dynamicRes: true, motionBlur: true,
   volumes: { master: 0.7, engine: 0.8, effects: 0.8 },
   level: 'principiante', guided: false,
   aids: { abs: true, tc: true, esc: true, autoShift: true },

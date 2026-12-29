@@ -263,3 +263,25 @@ export function normalFrom(p: Pbr): THREE.Texture {
   normals.set(p, t);
   return t;
 }
+
+/**
+ * Obra a la intemperie: chorretones que bajan por las paredes, polvo en lo horizontal y brillo desigual.
+ * Va en coordenadas del mundo, así que sirve para mallas fundidas con color por vértice.
+ */
+export function weathered(m: THREE.MeshStandardMaterial, amount = 1): THREE.MeshStandardMaterial {
+  if (!detail.relief) return m;
+  m.defines = { ...m.defines, SUCIEDAD: amount.toFixed(2) };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.gRuido = { value: macroNoise() };
+    sh.vertexShader = 'varying vec3 vObra;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vObra = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform sampler2D gRuido; varying vec3 vObra; float gObra;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 oN = normalize(cross(dFdx(vObra), dFdy(vObra)) + 1e-9);
+        float oU = abs(oN.x) > abs(oN.z) ? vObra.z : vObra.x, oV = 1.0 - smoothstep(0.5, 0.8, abs(oN.y));
+        float chorro = texture2D(gRuido, vec2(oU / 5.0, vObra.y / 46.0)).r, mancha = texture2D(gRuido, mix(vObra.xz, vec2(oU, vObra.y), oV) / 11.0).g;
+        gObra = SUCIEDAD * (oV * 0.75 * smoothstep(0.42, 0.75, chorro) + 0.6 * smoothstep(0.4, 0.8, mancha));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.58, 0.54, 0.48), clamp(gObra, 0.0, 1.0));`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = min(1.0, roughnessFactor + 0.35 * gObra);');
+  };
+  return m;
+}

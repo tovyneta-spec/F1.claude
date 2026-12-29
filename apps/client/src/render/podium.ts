@@ -76,33 +76,49 @@ export class Podium {
   private readonly cars: CarModel[] = [];
   private keep<T extends { dispose(): void }>(x: T): T { this.own.push(x); return x; }
 
-  /** Piloto de pie con mono, guantes y su casco (los brazos se mueven). */
+  /** Piloto de pie con mono, guantes, botas y su casco (los brazos se mueven). */
   private person(l: Livery, place: number, x: number, y: number): THREE.Group {
-    const g = new THREE.Group(), dr = buildDriverGeometry(1);
-    const mat = this.keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
-    const limb = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 5, 14);
-    const torso = limb(0.16, 0.34).scale(1.22, 1, 0.8), belt = new THREE.CylinderGeometry(0.172, 0.172, 0.055, 24).scale(1.18, 1, 0.8), chest = new THREE.CylinderGeometry(0.166, 0.166, 0.09, 24).scale(1.22, 1, 0.8);
+    const g = new THREE.Group(), dr = buildDriverGeometry(0);
+    const cloth = this.keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 })), shiny = this.keep(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08 }));
+    const BOOT = 0x17191c, SOLE = 0xd8d8d4;
+    const torso: Ring[] = [[0, 0.79, 0, 0.09, 0.075], [0, 0.83, 0, 0.15, 0.106], [0, 0.9, -0.005, 0.17, 0.122], [0, 0.98, 0, 0.158, 0.112], [0, 1.06, 0.004, 0.153, 0.108], [0, 1.17, 0.01, 0.176, 0.122], [0, 1.27, 0.012, 0.195, 0.128], [0, 1.35, 0.004, 0.196, 0.112], [0, 1.405, -0.004, 0.155, 0.088], [0, 1.44, -0.006, 0.085, 0.07]];
     const body: Piece[] = [
-      { geo: torso, color: l.suit, at: at(0, 1.13, 0) }, { geo: belt, color: l.accent, at: at(0, 0.95, 0) }, { geo: chest, color: l.base, at: at(0, 1.24, 0) },
-      { geo: new THREE.CylinderGeometry(0.06, 0.07, 0.14, 14), color: 0x15171a, at: at(0, 1.49, 0) },
-      { geo: dr.helmet, map: liveryMaterials(l).helmet.map, at: at(0, 1.64, 0) }, { geo: dr.visor, color: 0x11161d, at: at(0, 1.64, 0) },
+      { geo: tube(torso, 48, 0.045, 1), color: l.suit }, { geo: tube([[0, 1.42, 0, 0.072, 0.066], [0, 1.47, 0.002, 0.068, 0.063], [0, 1.53, 0.006, 0.062, 0.06]], 24), color: l.accent }, { geo: tube([[0, 1.5, 0.005, 0.064, 0.062], [0, 1.58, 0.01, 0.06, 0.06]], 20), color: 0x202327 },
+      { geo: tube(slice(torso, 0.985, 1.03, 1.03), 40), color: BOOT }, { geo: tube(slice(torso, 1.2, 1.265, 1.035), 48, 0.03, 1), color: l.base }, { geo: tube(slice(torso, 1.265, 1.28, 1.037), 48, 0.03, 1), color: l.second },
+      { geo: new THREE.BoxGeometry(0.05, 0.034, 0.012), color: 0xb9bec2, at: at(0, 1.008, 0.118) }, { geo: new THREE.BoxGeometry(0.008, 0.38, 0.008), color: 0xb9bec2, at: at(0, 1.2, 0.126, 0, 0.02) },
     ];
     for (const s of [1, -1]) {
-      body.push({ geo: limb(0.082, 0.66), color: l.suit, at: at(s * 0.105, 0.5, 0, s * 0.03) }, { geo: limb(0.066, 0.11).rotateX(Math.PI / 2), color: 0x15171a, at: at(s * 0.12, 0.066, 0.05) }, { geo: new THREE.SphereGeometry(0.085, 16, 12), color: l.suit, at: at(s * 0.2, 1.37, 0) });
+      // Pierna: cadera, muslo, rodilla, gemelo y tobillo; el peso cae algo sobre la izquierda
+      const o = s * 0.018 * (place + 1), leg: Ring[] = [[s * 0.082, 0.9, 0, 0.085, 0.108], [s * 0.095, 0.78, 0.004, 0.09, 0.102], [s * 0.105 + o, 0.62, 0.012, 0.076, 0.085], [s * 0.11 + o, 0.5, 0.02, 0.063, 0.071], [s * 0.114 + o, 0.42, 0.01, 0.062, 0.07], [s * 0.12 + o, 0.33, -0.006, 0.064, 0.072], [s * 0.126 + o, 0.2, -0.004, 0.053, 0.058], [s * 0.13 + o, 0.12, 0, 0.056, 0.062]];
+      const fx = s * 0.13 + o, foot = new THREE.Matrix4().makeTranslation(fx, 0, 0).multiply(new THREE.Matrix4().makeRotationY(s * 0.22));
+      body.push({ geo: tube(leg, 36, 0.085, 2 + s), color: l.suit },
+        { geo: tube([[fx, 0.2, -0.004, 0.05, 0.055], [fx, 0.12, -0.002, 0.045, 0.052], [fx, 0.06, 0, 0.044, 0.056], [fx, 0.02, 0, 0.042, 0.054]], 20), color: BOOT },
+        { geo: new THREE.CapsuleGeometry(0.045, 0.15, 6, 18).rotateX(Math.PI / 2).scale(1, 0.86, 1).translate(0, 0.052, 0.062), color: BOOT, at: foot }, { geo: new THREE.CapsuleGeometry(0.048, 0.155, 4, 18).rotateX(Math.PI / 2).scale(1, 0.24, 1).translate(0, 0.012, 0.062), color: SOLE, at: foot },
+        { geo: new THREE.SphereGeometry(0.075, 22, 16).scale(1, 0.92, 0.98), color: l.suit, at: at(s * 0.188, 1.352, 0) },
+        // Franja de color en el costado de la pierna
+        { geo: tube(leg.slice(1, 7).map(([a, b, c, d, e]) => [a + s * (d - 0.004), b, c, 0.0085, e * 0.36] as Ring), 10), color: l.base });
       // Ganador: los dos brazos en alto; los otros saludan con uno
       const up = place === 0 || s === (place === 1 ? -1 : 1), pivot = new THREE.Group();
-      pivot.position.set(s * 0.215, 1.37, 0);
-      const pieces: Piece[] = [{ geo: limb(0.056, 0.24), color: l.suit, at: at(0, 0.15, 0) }, { geo: limb(0.05, 0.24), color: l.suit, at: at(-s * (up ? 0.045 : 0.03), 0.4, 0.03, s * (up ? 0.3 : 0.2)) }, { geo: new THREE.SphereGeometry(0.062, 14, 10), color: l.helmet[1], at: at(-s * (up ? 0.1 : 0.06), 0.58, 0.05) }];
-      if (place === 0 && s === -1) pieces.push(...trophy(-s * 0.1, 0.6, 0.05));
-      const arm = new THREE.Mesh(this.keep(bake(pieces)), mat);
-      arm.castShadow = arm.receiveShadow = true;
-      pivot.add(arm);
+      pivot.position.set(s * 0.205, 1.36, 0);
+      const bend = up ? 1 : 0.6, hx = -s * 0.1 * bend, arm: Ring[] = [[0, -0.02, 0, 0.066, 0.068], [0, 0.07, 0, 0.059, 0.062], [-s * 0.005, 0.17, 0.004, 0.051, 0.054], [-s * 0.012, 0.265, 0.008, 0.046, 0.048], [-s * 0.028 * bend, 0.33, 0.016, 0.046, 0.047], [-s * 0.06 * bend, 0.42, 0.032, 0.04, 0.041], [hx * 0.95, 0.51, 0.047, 0.034, 0.034]];
+      const glove = l.helmet[1], hand = at(hx, 0.525, 0.05, s * 0.3 * bend, 0.12);
+      const pieces: Piece[] = [{ geo: tube(arm, 32, 0.1, 5 + s), color: l.suit }, { geo: tube(slice(arm, 0.1, 0.15, 1.05), 24), color: l.base }, { geo: tube([[hx * 0.9, 0.475, 0.042, 0.04, 0.039], [hx, 0.53, 0.05, 0.036, 0.033]], 18), color: glove }, { geo: new THREE.SphereGeometry(0.041, 18, 14).scale(1, 1.15, 0.6).translate(0, 0.045, 0), color: glove, at: hand }];
+      const fist = place === 0 && s === -1;
+      for (let f = 0; f < 4; f++) pieces.push({ geo: new THREE.CapsuleGeometry(0.0105, fist ? 0.022 : 0.046, 4, 10).rotateX(fist ? 1.2 : 0.1).rotateZ((f - 1.5) * (fist ? 0 : -0.13)).translate((f - 1.5) * 0.02, fist ? 0.09 : 0.112 - Math.abs(f - 1.4) * 0.006, fist ? 0.018 : 0), color: glove, at: hand });
+      pieces.push({ geo: new THREE.CapsuleGeometry(0.012, 0.034, 4, 10).rotateZ(-s * (fist ? 0.2 : 0.8)).translate(s * 0.045, 0.06, 0.012), color: glove, at: hand });
+      if (fist) pieces.push(...trophy(-s * 0.1, 0.6, 0.05));
+      const mesh = new THREE.Mesh(this.keep(bake(pieces)), cloth);
+      mesh.castShadow = mesh.receiveShadow = true;
+      pivot.add(mesh);
       g.add(pivot);
       this.arms.push({ pivot, base: s * (up ? -0.42 : -2.85), swing: up ? (place === 0 ? 0.13 : 0.24) : 0.03, phase: place * 1.9 + s });
     }
-    const m = new THREE.Mesh(this.keep(bake(body)), mat);
-    m.castShadow = m.receiveShadow = true;
-    g.add(m);
+    const head: Piece[] = [{ geo: dr.helmet, map: liveryMaterials(l).helmet.map, at: at(0, 1.6, 0.012) }, { geo: dr.visor, color: 0x0c1117, at: at(0, 1.6, 0.012) }];
+    for (const [pieces, m] of [[body, cloth], [head, shiny]] as const) {
+      const mesh = new THREE.Mesh(this.keep(bake(pieces as Piece[])), m);
+      mesh.castShadow = mesh.receiveShadow = true;
+      g.add(mesh);
+    }
     g.position.set(x, y, 0);
     g.userData.y = y;
     this.people.push(g);
@@ -142,6 +158,43 @@ export class Podium {
   }
 }
 const E = new THREE.Euler(), M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
+
+/** Sección elíptica del cuerpo: x, y, z del centro y radios a lo ancho y a lo hondo. */
+type Ring = [number, number, number, number, number];
+const mix = (a: Ring, b: Ring, t: number) => a.map((v, k) => v + (b[k] - v) * t) as Ring;
+
+/** Tramo de un cuerpo entre dos alturas, algo más ancho: bandas y cinturón. */
+function slice(r: Ring[], y0: number, y1: number, grow: number): Ring[] {
+  const cut = (y: number) => { let k = 0; while (k < r.length - 2 && r[k + 1][1] < y) k++; return mix(r[k], r[k + 1], (y - r[k][1]) / (r[k + 1][1] - r[k][1])); };
+  return [y0, (y0 + y1) / 2, y1].map(cut).map(([x, y, z, a, b]) => [x, y, z, a * grow + 0.002, b * grow + 0.002]);
+}
+
+/** Superficie suave por secciones. `fold` arruga la tela: pliegues oblicuos, más marcados en los extremos y las articulaciones. */
+function tube(rings: Ring[], seg: number, fold = 0, seed = 0): THREE.BufferGeometry {
+  const steps = fold ? 9 : 4, rows: Ring[] = [], P = (k: number) => rings[Math.max(0, Math.min(rings.length - 1, k))];
+  for (let k = 0; k < rings.length - 1; k++) for (let j = 0; j < steps + (k === rings.length - 2 ? 1 : 0); j++) {
+    const t = j / steps, [a, b, c, d] = [P(k - 1), P(k), P(k + 1), P(k + 2)];
+    rows.push(b.map((_, n) => 0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t * t * t)) as Ring);
+  }
+  const pos: number[] = [], idx: number[] = [];
+  rows.forEach(([x, y, z, rx, rz], i) => {
+    for (let j = 0; j < seg; j++) {
+      const a = (j / seg) * Math.PI * 2, w = y * 62 + seed * 1.7;
+      const f = fold * ((1 - Math.abs(Math.sin(w * 0.5 + Math.cos(a + seed) * 1.6 + Math.sin(a * 2 + y * 9) * 0.7))) ** 2 * (0.55 + 0.45 * Math.sin(y * 17 + a + seed)) + 0.35 * Math.sin(a * 3 + y * 21 + seed));
+      pos.push(x + Math.cos(a) * rx * (1 + f), y, z + Math.sin(a) * rz * (1 + f));
+      if (i) { const p = (i - 1) * seg, q = i * seg, n = (j + 1) % seg; idx.push(p + j, q + j, p + n, p + n, q + j, q + n); }
+    }
+  });
+  // Tapas
+  for (const [r, flip] of [[0, rows[0][1] < rows[rows.length - 1][1]], [rows.length - 1, rows[0][1] > rows[rows.length - 1][1]]] as const) {
+    const c = pos.length / 3; pos.push(rows[r][0], rows[r][1], rows[r][2]);
+    for (let j = 0; j < seg; j++) { const a = r * seg + j, b = r * seg + ((j + 1) % seg); if (flip) idx.push(c, a, b); else idx.push(c, b, a); }
+  }
+  if (rows[0][1] > rows[rows.length - 1][1]) for (let k = 0; k < (rows.length - 1) * seg * 6; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
 
 function trophy(x: number, y: number, z: number): Piece[] {
   const prof = [[0.05, 0], [0.05, 0.03], [0.014, 0.05], [0.014, 0.12], [0.05, 0.16], [0.085, 0.25], [0.09, 0.33], [0.082, 0.33], [0.04, 0.17]].map(([r, h]) => new THREE.Vector2(r, h));
