@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Track } from '@v10/track';
-import { grassTexture } from '../textures';
+import { groundMaterial } from '../pbr';
 import { box, clearance, mergeGeometries, placed, rng } from './common';
-import { terrainY, treeGeometry } from './scenery';
+import { terrainY } from './scenery';
+import { crownGeometry, planted, treeGeometry } from './foliage';
 import { lum, rib, vault, waterMaterial, type Batch, type Frame } from './vault';
 
 export interface River { blocked(x: number, z: number): boolean }
@@ -92,7 +93,7 @@ export function buildRiver(track: Track, group: THREE.Group, batch: Batch, uTime
   // Cara superior visible: las caras de la loma se orientan hacia arriba
   const p3 = (k: number) => new THREE.Vector3(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]);
   if (new THREE.Triangle(p3(idx[0]), p3(idx[1]), p3(idx[2])).getNormal(new THREE.Vector3()).y < 0) for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]];
-  const hill = mk(pos, idx, [['uv', uv, 2]], new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1 }));
+  const hill = mk(pos, idx, [['uv', uv, 2]], groundMaterial('HIERBA', 3));
   hill.castShadow = true; hill.name = 'loma';
   mk(wet, widx, [['color', wcol, 3]], waterMaterial(uTime)).name = 'rio';
 
@@ -209,16 +210,15 @@ export function buildRiver(track: Track, group: THREE.Group, batch: Batch, uTime
   fm.userData.sinAO = true; group.add(fm);
 
   // Orillas: árboles bajos, matas y flores
-  const trees = [treeGeometry(0), treeGeometry(1)];
-  const bush = new THREE.IcosahedronGeometry(0.8, 0);
+  const trees = [treeGeometry(0, true), treeGeometry(1, true)], bush = crownGeometry(7, 4);
   for (let k = 0; k < 260 * density + 60; k++) {
     const v = UP - 10 + rand() * (DOWN - UP), side = rand() < 0.5 ? -1 : 1, e = width(v) + 2 + rand() * 30, q = centre(v) + side * e;
     const p = at(q, v);
     if (Math.abs(v) < V + 2 && Math.abs(q) > Q - 1) continue;
     if (Math.abs(v) >= V && clearance(track, p.x, p.z) < 5) continue;
     p.y = Math.max(surface(q, v), terrainY(track, p.x, p.z)) - 0.1;
-    if (k % 4 === 0) batch.add('tunel', placed(trees[k % 8 ? 0 : 1], p, rand() * 6, undefined, 0.45 + rand() * 0.35));
-    else batch.add('tunel', placed(bush, p, rand() * 6, [0x4f7f3a, 0x6f9a48, 0xdd7157, 0xf2bd52, 0x9b6fc4][Math.floor(rand() * 5)], 0.6 + rand() * 0.8));
+    if (k % 4 === 0) batch.leaf('tunel', planted(trees[k % 8 ? 0 : 1], p, rand() * 6, 0.45 + rand() * 0.35));
+    else batch.leaf('tunel', planted(bush, p, rand() * 6, 0.6 + rand() * 0.8, [0x7d9a50, 0x90a860, 0x6f8f4a, 0xd8a860, 0xb58fc0][Math.floor(rand() * 5)]));
   }
 
   return {

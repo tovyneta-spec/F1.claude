@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Track } from '@v10/track';
 import { newSample } from '@v10/physics';
-import { asphaltTexture, checkerTexture, curbTexture, grassTexture, gravelTexture, wideCurbTexture } from './textures';
+import { checkerTexture, curbTexture, wideCurbTexture } from './textures';
+import { groundMaterial, worn } from './pbr';
 
 const LIFT = 0.015; // separación visual sobre la superficie física
 
@@ -91,8 +92,7 @@ export function buildTrackMeshes(track: Track, terrainStep = 8): THREE.Group {
     group.add(mesh);
   };
 
-  const asphalt = asphaltTexture();
-  const asphaltMat = new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.92, metalness: 0 });
+  const asphaltMat = groundMaterial('ASFALTO', 1.9, {}, true);
   // Subdividido a lo ancho: con un solo cuadrilátero, donde cambia el peralte el asfalto asoma sobre las líneas
   const COLS = 6;
   const at = (k: number) => (i: number) => -track.wR[i] + ((track.wL[i] + track.wR[i]) * k) / COLS;
@@ -100,15 +100,15 @@ export function buildTrackMeshes(track: Track, terrainStep = 8): THREE.Group {
   // Las marcas pintadas ganan siempre al asfalto en profundidad
   const paint = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
 
-  const lineMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.6, ...paint });
+  const lineMat = worn(new THREE.MeshStandardMaterial({ color: 0xe9e8e2, roughness: 0.6, ...paint }), 0.8);
   for (const s of [-1, 1]) {
     const w = W(track, s);
     add(strip(track, (i) => s * (w(i) - 0.05), (i) => s * (w(i) - 0.3), () => true, LIFT + 0.004, 10), lineMat);
   }
 
   // Pianos: normal (1,2 m) y ancho (2 m, con franja verde exterior)
-  const curbMat = new THREE.MeshStandardMaterial({ map: curbTexture(), roughness: 0.55 });
-  const wideMat = new THREE.MeshStandardMaterial({ map: wideCurbTexture(), roughness: 0.55 });
+  const curbMat = worn(new THREE.MeshStandardMaterial({ map: curbTexture(), roughness: 0.62 }));
+  const wideMat = worn(new THREE.MeshStandardMaterial({ map: wideCurbTexture(), roughness: 0.62 }));
   for (const s of [-1, 1]) {
     const w = W(track, s), c = C(track, s);
     add(strip(track, (i) => s * w(i), (i) => s * (w(i) + c(i)), (i) => c(i) > 0 && c(i) < 1.5, LIFT + 0.01, 6), curbMat);
@@ -118,9 +118,9 @@ export function buildTrackMeshes(track: Track, terrainStep = 8): THREE.Group {
   // Escapatorias hasta la barrera. Se dibujan por encima del terreno (malla gruesa y suavizada).
   const over = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 };
   const mats: Record<string, THREE.Material> = {
-    grass: new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1, ...over }),
-    gravel: new THREE.MeshStandardMaterial({ map: gravelTexture(), roughness: 1, ...over }),
-    asphalt: new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.95, color: new THREE.Color(1.9, 1.85, 1.8), ...over }),
+    grass: groundMaterial('HIERBA', 3, over, true),
+    gravel: groundMaterial('GRAVA', 1.8, over),
+    asphalt: groundMaterial('ASFALTO', 1.9, { color: new THREE.Color(1.7, 1.66, 1.6), ...over }),
   };
   for (const s of [-1, 1]) {
     const w = W(track, s), c = C(track, s), b = B(track, s);
@@ -134,7 +134,7 @@ export function buildTrackMeshes(track: Track, terrainStep = 8): THREE.Group {
   const finish = new THREE.MeshStandardMaterial({ map: checkerTexture(8, '#111111', '#f2f2f2'), roughness: 0.6, ...paint });
   add(strip(track, (i) => -track.wR[i], (i) => track.wL[i], (i) => i <= 1 || i === track.n - 1, LIFT + 0.006, 2, 2, undefined, false), finish);
   group.add(gridBoxes(track));
-  group.add(buildTerrain(track, new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1 }), terrainStep));
+  group.add(buildTerrain(track, groundMaterial('HIERBA', 3), terrainStep));
   return group;
 }
 
@@ -155,7 +155,7 @@ function gridBoxes(track: Track): THREE.Mesh {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  const m = new THREE.Mesh(g, worn(new THREE.MeshStandardMaterial({ color: 0xe9e8e2, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), 0.8));
   m.receiveShadow = true;
   return m;
 }
@@ -236,7 +236,7 @@ export function rubberMarks(track: Track, offset: Float64Array, profile: Float64
   }
   const t = alpha.slice();
   for (let i = 0; i < n; i++) { let s = 0; for (let k = -6; k <= 6; k++) s += t[(i + k + n) % n]; alpha[i] = s / 13; }
-  const g = strip(track, (i) => offset[i] - 1.1, (i) => offset[i] + 1.1, () => true, LIFT + 0.003, 30, undefined, undefined, false);
+  const g = strip(track, (i) => offset[i] - 1.7, (i) => offset[i] + 1.7, () => true, LIFT + 0.003, 30, undefined, undefined, false);
   const cnt = g.attributes.position.count;
   const col = new Float32Array(cnt * 4);
   for (let v = 0; v < cnt; v++) {
@@ -244,7 +244,16 @@ export function rubberMarks(track: Track, offset: Float64Array, profile: Float64
     col[v * 4] = 0.02; col[v * 4 + 1] = 0.02; col[v * 4 + 2] = 0.02; col[v * 4 + 3] = alpha[i];
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 4));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+  // Dos rodadas difuminadas, con vetas a lo largo
+  mat.defines = { USE_UV: '' };
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+      float x = (vUv.x - 0.5) * 3.4, r = exp(-pow((abs(x) - 0.78) * 2.3, 2.0)) + 0.45 * exp(-x * x * 1.1);
+      r *= 0.8 + 0.2 * sin(x * 31.0 + sin(vUv.y * 7.0) * 1.3) * sin(x * 13.0 + 1.0);
+      diffuseColor.a *= clamp(r, 0.0, 1.0) * smoothstep(1.7, 1.25, abs(x));`);
+  };
+  const m = new THREE.Mesh(g, mat);
   m.renderOrder = 1;
   m.name = 'goma';
   return m;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { crownGeometry, planted } from './foliage';
 import type { Track } from '@v10/track';
 import type { Quality } from '../environment';
 import { box, clearance, inPitArea, mergeGeometries, placeAt, placed, rng, themeColor, themeName } from './common';
@@ -177,17 +178,16 @@ export function buildPark(track: Track, density: number, quality: Quality, crowd
   }
 
   // ── Jardines continuos detrás de las barreras: arbolillos de copa redonda, setos y macizos de flores por sector
-  const crown = mergeGeometries([[0, 0, 0, 0.8], [0.55, -0.2, 0.2, 0.58], [-0.4, -0.15, 0.45, 0.6], [-0.1, 0.45, -0.35, 0.55]].map(([x, y, z, r], k) => { const g = new THREE.IcosahedronGeometry(r, 0).rotateY(k * 1.3); g.translate(x, y, z); return g; }));
-  const leaf = (c: number) => new THREE.Color(c).lerp(new THREE.Color(0x3f6a34), 0.45);
-  const clump = new THREE.IcosahedronGeometry(0.7, 0);
+  const crown = crownGeometry(quality === 'alta' ? 40 : 24, 9), clump = crownGeometry(6, 14, 0.7);
+  const leaf = (c: number) => new THREE.Color(c).lerp(new THREE.Color(0x86a052), 0.62);
   const foliage: Record<string, number[]> = { Llegada: [0x3f8f8a, 0x5fae7a, 0xf2bd52], Cantil: [0xc9803f, 0xb5622f, 0xe0b04a], Ola: [0x56a889, 0x3f8f6a, 0x7fd0a0], Cresta: [0xe0a63a, 0xc98a2f, 0x7f9a3a], Terraza: [0xe07a8a, 0xdd7157, 0xf0b0b8], Viento: [0x8f7fd0, 0x5f9ad0, 0xb59be0] };
   for (let s = 0; s < L; s += 11 / Math.sqrt(density)) for (const side of [1, -1]) {
     if (rand() < 0.25 || inPitArea(track, s, side) || nearStand(track, s, side)) continue;
     const e = wall(s, side) + 7 + rand() * 22, p = placeAt(track, s, side * e).pos, z = zoneOf(s), c = foliage[z] ?? foliage.Llegada;
     if (!free(p.x, p.z, 5)) continue;
     p.y = terrainY(track, p.x, p.z);
-    if (rand() < 0.5) { const h = 2 + rand() * 1.6, r = 1.5 + rand() * 0.9; batch.add(z, placed(new THREE.CylinderGeometry(0.14, 0.2, h + 1, 5).translate(0, h / 2, 0), p, 0, 0x5a4330), placed(crown, p.clone().setY(p.y + h + r * 0.7), rand() * 6, leaf(c[Math.floor(rand() * 3)]), r)); }
-    else for (let k = 0; k < 9; k++) { const q = p.clone().add(new V3((rand() - 0.5) * 7, 0.1, (rand() - 0.5) * 7)); batch.add(z, placed(clump, q, rand() * 6, k % 3 ? FUN[Math.floor(rand() * 5)] : c[0], 0.6 + rand() * 0.7)); }
+    if (rand() < 0.5) { const h = 2 + rand() * 1.6, r = 1.5 + rand() * 0.9; batch.add(z, placed(new THREE.CylinderGeometry(0.1, 0.18, h + 1.6, 6).translate(0, h / 2 + 0.3, 0), p, 0, 0x4d4034)); batch.leaf(z, planted(crown, p.clone().setY(p.y + h + r * 0.7), rand() * 6, r, leaf(c[Math.floor(rand() * 3)]))); }
+    else for (let k = 0; k < 9; k++) { const q = p.clone().add(new V3((rand() - 0.5) * 7, 0.1, (rand() - 0.5) * 7)); batch.leaf(z, planted(clump, q, rand() * 6, 0.5 + rand() * 0.6, leaf(k % 3 ? 0x86a052 : c[Math.floor(rand() * 3)]))); }
   }
 
   // ── Arcos LED sobre la pista (apoyados detrás de las barreras), con luz que corre

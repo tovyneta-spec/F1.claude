@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Track } from '@v10/track';
 import { box, groundY, mergeGeometries, placed, rng } from './common';
-import { treeGeometry } from './scenery';
+import { planted, treeGeometry } from './foliage';
 import { lum, rib, vault, waterMaterial, type Batch, type Frame } from './vault';
 
 /** Recorrido de la salida de boxes en (s, d) de la pista: sale del carril, serpentea y vuelve al muro antes de T1. */
@@ -52,7 +52,7 @@ export function buildGreenhouse(track: Track, group: THREE.Group, batch: Batch, 
   const glass = new THREE.Mesh(vault(inside, 0.12), new THREE.MeshStandardMaterial({ color: 0xc8f5e6, transparent: true, opacity: 0.15, roughness: 0.05, metalness: 0.25, side: THREE.DoubleSide, depthWrite: false }));
   glass.userData.sinAO = true; group.add(glass);
 
-  const rand = rng(31), hanging = [0, 1].map((k) => treeGeometry(k).rotateX(Math.PI)); // copa hacia abajo
+  const rand = rng(31), hanging = [0, 1].map((k) => treeGeometry(k, true).clone().rotateX(Math.PI)); // copa hacia abajo
   const petal = new THREE.SphereGeometry(0.5, 7, 4); petal.scale(0.55, 0.16, 1); petal.translate(0, 0, 0.55); petal.rotateX(-0.5);
   const flowerCol = [0xff7a5c, 0xffc24a, 0xff8fd0, 0x5ff0e0, 0xb58bff];
   const ponds: THREE.BufferGeometry[] = [];
@@ -61,7 +61,7 @@ export function buildGreenhouse(track: Track, group: THREE.Group, batch: Batch, 
     const f = inside[k], sd = (k / 3) % 2 ? 1 : -1, off = Math.min(f.half - 2.4, 7.2);
     const roofAt = (o: number) => 1.2 + (f.h - 1.2) * Math.sqrt(Math.max(0, 1 - (o / f.half) ** 2));
     // Árbol colgante a un lado; flor gigante o estanque al otro
-    batch.add(Z, placed(hanging[(k / 3) % 3 === 0 ? 1 : 0], spot(f, sd * off * 0.72, roofAt(off * 0.72)), rand() * 6, undefined, 0.72));
+    batch.leaf(Z, planted(hanging[(k / 3) % 3 === 0 ? 1 : 0], spot(f, sd * off * 0.72, roofAt(off * 0.72)), rand() * 6, 0.72));
     if (k % 2) {
       const h = 3.2 + rand() * 2.4, c = lum(flowerCol[k % 5], 1.35), base = spot(f, -sd * off, 0), yaw = rand() * 6;
       batch.add(Z, placed(new THREE.CylinderGeometry(0.09, 0.14, h, 6).translate(0, h / 2, 0), base, 0, 0x3f7a3a));

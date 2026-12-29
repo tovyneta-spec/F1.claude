@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import type { Track } from '@v10/track';
 import { terrainRise } from '../trackMesh';
+import { crownGeometry, foliageMaterial, IMPOSTOR, impostorMaterial, treeGeometry } from './foliage';
+import { GrassField } from './grass';
+import { fbm } from '../pbr';
+import { HORIZON } from '../sky';
 import { nearStand } from './facilities';
 import { clearance, groundY, inPitArea, mergeGeometries, placed, projectPoint, rng } from './common';
 
@@ -8,34 +12,6 @@ import { clearance, groundY, inPitArea, mergeGeometries, placed, projectPoint, r
 export function terrainY(track: Track, x: number, z: number): number {
   const p = projectPoint(track, x, z);
   return groundY(track, x, z) + terrainRise(p.dist, x, z) - 0.25;
-}
-
-/** Árbol de bajo coste: tronco y dos conos (pino) o esfera achatada (encina), con color por vértice. */
-export function treeGeometry(kind: number): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const trunk = new THREE.CylinderGeometry(0.25, 0.35, 3, 5); trunk.translate(0, 1.5, 0);
-  parts.push(placed(trunk, new THREE.Vector3(), 0, 0x5a4330));
-  if (kind === 0) {
-    const a = new THREE.ConeGeometry(2.6, 6, 7); a.translate(0, 5.5, 0);
-    const b = new THREE.ConeGeometry(1.8, 4.5, 7); b.translate(0, 8.5, 0);
-    parts.push(placed(a, new THREE.Vector3(), 0, 0x2f5a35), placed(b, new THREE.Vector3(), 0, 0x386b3e));
-  } else {
-    const c = new THREE.IcosahedronGeometry(3.2, 0); c.scale(1, 0.8, 1); c.translate(0, 5, 0);
-    parts.push(placed(c, new THREE.Vector3(), 0, 0x4f6f34));
-  }
-  return mergeGeometries(parts);
-}
-
-/** Textura de los impostores: siluetas pintadas, pino a la izquierda y encina a la derecha. */
-function impostorTexture(): THREE.Texture {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#5a4330'; ctx.fillRect(28, 96, 8, 32); ctx.fillRect(92, 96, 8, 32);
-  ctx.fillStyle = '#2f5a35'; ctx.beginPath(); ctx.moveTo(32, 20); ctx.lineTo(60, 104); ctx.lineTo(4, 104); ctx.fill();
-  ctx.fillStyle = '#386b3e'; ctx.beginPath(); ctx.moveTo(32, 0); ctx.lineTo(52, 60); ctx.lineTo(12, 60); ctx.fill();
-  ctx.fillStyle = '#4f6f34'; ctx.beginPath(); ctx.ellipse(96, 62, 30, 34, 0, 0, Math.PI * 2); ctx.fill();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
 }
 
 export interface Scenery {
@@ -76,45 +52,48 @@ export function buildScenery(track: Track, density = 1, blocked: (x: number, z: 
     cells.get(key)!.push({ kind, m });
     count++;
   }
-  const geos = [treeGeometry(0), treeGeometry(1)];
-  const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+  const lite = density < 1, geos = [treeGeometry(0, lite), treeGeometry(1, lite)], treeMat = foliageMaterial();
   // Impostor: dos planos cruzados, con su mitad de la textura; cada celda, una sola malla
   const impGeos = [0, 1].map((k) => {
-    const a = new THREE.PlaneGeometry(6, 12); a.translate(0, 6, 0);
-    const g = mergeGeometries([a, a.clone().rotateY(Math.PI / 2)]), uv = g.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2 + k / 2);
+    const a = new THREE.PlaneGeometry(IMPOSTOR.w, IMPOSTOR.h); a.translate(0, IMPOSTOR.h / 2, 0);
+    const g = mergeGeometries([a, a.clone().rotateY(Math.PI / 2)]), uv = g.getAttribute('uv'), n = g.getAttribute('normal');
+    for (let i = 0; i < uv.count; i++) { uv.setX(i, uv.getX(i) / 2 + k / 2); n.setXYZ(i, 0, 1, 0); }
     return g;
   });
-  const impMat = new THREE.MeshStandardMaterial({ map: impostorTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 });
-  const chunks: { center: THREE.Vector3; near: THREE.Object3D[]; far: THREE.Object3D[] }[] = [];
+  const impMat = impostorMaterial(), shadowMat = new THREE.MeshBasicMaterial({ map: impMat.map, alphaTest: 0.35, side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), tone = new THREE.Color();
+  const chunks: { center: THREE.Vector3; near: THREE.Object3D[]; far: THREE.Object3D[]; shade: THREE.Object3D[] }[] = [];
   for (const [key, list] of cells) {
     const [ix, iz] = key.split(',').map(Number);
     const center = new THREE.Vector3((ix + 0.5) * CELL, 0, (iz + 0.5) * CELL);
-    const near: THREE.Object3D[] = [], far: THREE.Object3D[] = [];
+    const near: THREE.Object3D[] = [], far: THREE.Object3D[] = [], shade: THREE.Object3D[] = [];
     for (const kind of [0, 1]) {
       const items = list.filter((t) => t.kind === kind);
       if (!items.length) continue;
       const a = new THREE.InstancedMesh(geos[kind], treeMat, items.length);
-      items.forEach((t, k) => { a.setMatrixAt(k, t.m); });
-      a.castShadow = true; a.receiveShadow = true;
+      items.forEach((t, k) => { a.setMatrixAt(k, t.m); const v = t.m.elements[12] * 0.37 % 1; a.setColorAt(k, tone.setHSL(0.17 + 0.1 * Math.abs(v), 0.22, 0.8)); });
+      a.receiveShadow = true;
       a.userData.sinAO = true; // la oclusión (0,6 m) no se aprecia en árboles a más de 45 m
       a.computeBoundingSphere();
       near.push(a);
       group.add(a);
+      // Su sombra: la silueta del impostor, cuatro triángulos por árbol en vez de cien tarjetas
+      const sh = new THREE.InstancedMesh(impGeos[kind], shadowMat, items.length);
+      sh.instanceMatrix = a.instanceMatrix; sh.castShadow = true; sh.userData.sinAO = true; sh.computeBoundingSphere();
+      shade.push(sh); group.add(sh);
     }
     const f = new THREE.Mesh(mergeGeometries(list.map((t) => impGeos[t.kind].clone().applyMatrix4(t.m))), impMat);
     f.userData.sinAO = true;
     far.push(f);
     group.add(f);
-    chunks.push({ center, near, far });
+    chunks.push({ center, near, far, shade });
   }
 
   // Gramíneas y flores nativas cada 80–100 m junto a los paseos (detrás de las barreras, matas bajas)
-  const tuft = new THREE.ConeGeometry(0.5, 1.1, 5); tuft.translate(0, 0.55, 0);
+  const tuft = crownGeometry(5, 31, 0.8);
   const tufts: THREE.Matrix4[] = [];
   const tuftCol: THREE.Color[] = [];
-  const grassCols = [0x9aa65a, 0xb7a25c, 0x7e9b52, 0xc9b26f];
-  const flowerCols = [0xdd7157, 0xd5a12b, 0xf4f6f7, 0x9b6fc4];
+  const grassCols = [0x8c9a58, 0xa8995c, 0x7a9450, 0xb8a66f];
+  const flowerCols = [0xd48a70, 0xd6b058, 0xe6e4d8, 0xa48abf];
   for (let s = 0; s < track.length; s += 85 + rand() * 15) {
     for (const side of [1, -1]) {
       const i = track.indexAt(s);
@@ -130,56 +109,57 @@ export function buildScenery(track: Track, density = 1, blocked: (x: number, z: 
       }
     }
   }
-  const tm = new THREE.InstancedMesh(tuft, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), tufts.length);
+  const tm = new THREE.InstancedMesh(tuft, foliageMaterial(), tufts.length);
   tufts.forEach((m, k) => { tm.setMatrixAt(k, m); tm.setColorAt(k, tuftCol[k]); });
   tm.receiveShadow = true;
   group.add(tm);
 
   group.add(buildSierra(cx, cz, Math.hypot(maxX - minX, maxZ - minZ) / 2 + 1500));
 
+  const wind = { value: 0 }, grass = density >= 0.5 ? new GrassField(track, density === 1 ? 700 : 260, wind) : null;
+  if (grass) group.add(grass.mesh);
+
   return {
     group,
     update(camera) {
+      wind.value = performance.now() / 1000;
+      grass?.update(camera);
       const cp = camera.position;
       for (const ch of chunks) {
         const d = Math.hypot(cp.x - ch.center.x, cp.z - ch.center.z);
         const near = d < nearDist + CELL * 0.7;
-        for (const o of ch.near) { o.visible = near; o.castShadow = d < nearDist * 0.55 + CELL * 0.5; }
+        for (const o of ch.near) o.visible = near;
+        for (const o of ch.shade) o.visible = near && d < nearDist * 0.3 + CELL * 0.5;
         for (const o of ch.far) o.visible = !near;
       }
     },
   };
 }
 
-/** Sierra de fondo: anillo de montañas con perspectiva aérea (más azuladas y claras en las cumbres). */
+/** Sierra de fondo: relieve con crestas y barrancos, iluminado por el sol y velado por la distancia. */
 function buildSierra(cx: number, cz: number, r0: number): THREE.Mesh {
-  const seg = 256, rings = 4;
-  const pos: number[] = [], col: number[] = [], idx: number[] = [];
-  const base = new THREE.Color(0x56664f), mid = new THREE.Color(0x7d8a92), top = new THREE.Color(0xa9b6c0);
-  const ridge = (a: number) => 180 + 140 * Math.sin(a * 3 + 0.7) + 90 * Math.sin(a * 7 + 2.1) + 55 * Math.sin(a * 17) + 25 * Math.sin(a * 41);
-  for (let j = 0; j <= rings; j++) {
-    for (let k = 0; k <= seg; k++) {
-      const a = (k / seg) * Math.PI * 2;
-      const t = j / rings;
-      const r = r0 + t * 2200;
-      const h = Math.max(0, ridge(a + j * 0.4) * Math.sin(Math.PI * Math.min(1, t * 1.15 + 0.08)) * (0.6 + 0.5 * t)) - 20;
-      pos.push(cx + Math.cos(a) * r, h, cz + Math.sin(a) * r);
-      const c = base.clone().lerp(mid, Math.min(1, h / 250)).lerp(top, Math.max(0, (h - 250) / 250)).lerp(new THREE.Color(0xb7c3cc), t * 0.5);
-      col.push(c.r, c.g, c.b);
-    }
+  const seg = 640, rings = 26, W = 512, H = 128, a1 = fbm(W, H, 9, 7, 401, 0.45), a2 = fbm(W, H, 40, 4, 402, 0.5), hs = new Float32Array((seg + 1) * (rings + 1)), pos: number[] = [], col: number[] = [], idx: number[] = [];
+  const at = (f: Float32Array, u: number, v: number) => { const x = u * W, y = v * (H - 1), i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, g = (a: number, b: number) => f[Math.min(H - 1, b) * W + (a % W)]; return (g(i, j) * (1 - fx) + g(i + 1, j) * fx) * (1 - fy) + (g(i, j + 1) * (1 - fx) + g(i + 1, j + 1) * fx) * fy; };
+  const ridge = (a: number) => 190 + 130 * Math.sin(a * 3 + 0.7) + 80 * Math.sin(a * 7 + 2.1) + 40 * Math.sin(a * 17);
+  for (let j = 0; j <= rings; j++) for (let k = 0; k <= seg; k++) {
+    const u = (k % seg) / seg, t = j / rings, n = 1 - Math.abs(at(a1, u, t) * 2 - 1) * 1.7, env = Math.sin(Math.PI * Math.min(1, t * 1.05 + 0.03));
+    hs[j * (seg + 1) + k] = Math.max(0, ridge(u * Math.PI * 2 + t * 1.3) * env * (0.35 + 0.95 * Math.max(0, n)) + (at(a2, u, t) - 0.5) * 95 * env) - 20;
   }
-  for (let j = 0; j < rings; j++) for (let k = 0; k < seg; k++) {
-    const a = j * (seg + 1) + k, b = a + 1, c = a + seg + 1, d = c + 1;
-    idx.push(a, b, c, b, d, c);
+  const sun = new THREE.Vector3(0.31, 0.41, -0.86).normalize(), n = new THREE.Vector3(), c = new THREE.Color(), haze = HORIZON, wood = new THREE.Color(0x2f4128), dry = new THREE.Color(0x7d7a50), rock = new THREE.Color(0x83796c);
+  for (let j = 0; j <= rings; j++) for (let k = 0; k <= seg; k++) {
+    const a = (k / seg) * Math.PI * 2, t = j / rings, r = r0 + t * 2600, h = (q: number, w: number) => hs[Math.min(rings, Math.max(0, w)) * (seg + 1) + ((q + seg) % seg)];
+    const da = (h(k + 1, j) - h(k - 1, j)) / ((r * Math.PI * 4) / seg), dr = (h(k, j + 1) - h(k, j - 1)) / (5200 / rings), y = h(k, j), slope = Math.hypot(da, dr), sp = at(a2, (k % seg) / seg, t);
+    n.set(-dr * Math.cos(a) + da * Math.sin(a), 1, -dr * Math.sin(a) - da * Math.cos(a)).normalize();
+    c.copy(wood).lerp(dry, THREE.MathUtils.smoothstep(sp + y / 900, 0.45, 0.75)).lerp(rock, THREE.MathUtils.smoothstep(slope + y / 700, 0.55, 1.1));
+    c.multiplyScalar(0.42 + 1.75 * Math.max(0, n.dot(sun)));
+    c.lerp(haze, 0.2 + 0.3 * t);
+    pos.push(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r); col.push(c.r, c.g, c.b);
   }
+  for (let j = 0; j < rings; j++) for (let k = 0; k < seg; k++) { const a = j * (seg + 1) + k, b = a + 1, d = a + seg + 1; idx.push(a, b, d, b, d + 1, d); }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  // Sin iluminación: la perspectiva aérea ya va en el color (a contraluz del sol bajo saldría negra)
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  // La luz y la distancia ya van en el color
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
-  m.name = 'sierra';
-  m.userData.sinAO = true;
+  m.name = 'sierra'; m.userData.sinAO = true;
   return m;
 }

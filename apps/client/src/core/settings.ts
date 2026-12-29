@@ -10,6 +10,8 @@ export interface Settings {
   quality: 'auto' | Quality;
   /** Nivel que ha elegido la detección automática (null = aún sin probar). */
   autoQuality: Quality | null;
+  /** Versión de los gráficos con la que se midió `autoQuality`: si cambia, se mide otra vez. */
+  autoRev: number;
   dynamicRes: boolean;
   volumes: Volumes;
   /** Principiante: todas las ayudas, más las que frenan y corrigen. Experto: las de `aids`. */
@@ -26,8 +28,9 @@ export interface Settings {
 }
 
 const KEY = 'v10club.ajustes.v1';
+const GRAPHICS_REV = 12;
 const DEFAULTS: Settings = {
-  quality: 'auto', autoQuality: null, dynamicRes: true,
+  quality: 'auto', autoQuality: null, autoRev: GRAPHICS_REV, dynamicRes: true,
   volumes: { master: 0.7, engine: 0.8, effects: 0.8 },
   level: 'principiante', guided: false,
   aids: { abs: true, tc: true, esc: true, autoShift: true },
@@ -37,6 +40,7 @@ const DEFAULTS: Settings = {
 export function loadSettings(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    if (s.autoRev !== GRAPHICS_REV) { s.autoQuality = null; s.autoRev = GRAPHICS_REV; }
     return { ...DEFAULTS, ...s, volumes: { ...DEFAULTS.volumes, ...s.volumes }, aids: { ...DEFAULTS.aids, ...s.aids } };
   } catch { return structuredClone(DEFAULTS); }
 }

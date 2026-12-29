@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -8,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { bakeSky, HORIZON } from './sky';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 
 export type Quality = 'alta' | 'media' | 'baja';
@@ -41,7 +41,7 @@ const SHADOWS: Record<Quality, { cascades: number; size: number; far: number }> 
   baja: { cascades: 1, size: 1024, far: 90 },
 };
 
-/** Renderer, cielo físico de atardecer, sol con sombras en cascada, niebla y oclusión ambiental (alta). */
+/** Renderer, cielo de tarde, sol con sombras en cascada, niebla y oclusión ambiental (alta). */
 export class Environment {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -67,31 +67,20 @@ export class Environment {
     container.appendChild(r.domElement);
     this.renderer = r;
 
-    // Sol bajo de atardecer
-    const elevation = 6, azimuth = 160;
+    // Sol de media tarde
+    const elevation = 24, azimuth = 160;
     const phi = THREE.MathUtils.degToRad(90 - elevation), theta = THREE.MathUtils.degToRad(azimuth);
     this.sunDir.setFromSphericalCoords(1, phi, theta);
 
-    const sky = new Sky();
-    sky.scale.setScalar(20000);
-    const u = sky.material.uniforms;
-    u.turbidity.value = 9;
-    u.rayleigh.value = 2.8;
-    u.mieCoefficient.value = 0.006;
-    u.mieDirectionalG.value = 0.86;
-    u.sunPosition.value.copy(this.sunDir);
-    this.scene.add(sky);
+    // Cielo con nubes, calculado una vez; de él salen también los reflejos y la luz ambiente
+    const sky = bakeSky(r, this.sunDir, quality === 'baja' ? 512 : 1024);
+    this.scene.background = sky.background;
+    this.scene.environment = sky.environment;
+    this.scene.environmentIntensity = 0.85;
 
-    // Mapa de entorno a partir del cielo (reflejos)
-    const pmrem = new THREE.PMREMGenerator(r);
-    const envScene = new THREE.Scene();
-    envScene.add(sky.clone());
-    this.scene.environment = pmrem.fromScene(envScene, 0.02).texture;
-    this.scene.environmentIntensity = 0.6;
-
-    // Niebla atmosférica de atardecer
-    this.scene.fog = new THREE.FogExp2(0xc9a98a, 0.00038);
-    this.scene.add(new THREE.HemisphereLight(0xcfdcf5, 0x6b5a45, 1.1));
+    // Calima del color del horizonte
+    this.scene.fog = new THREE.FogExp2(HORIZON.getHex(), 0.00034);
+    this.scene.add(new THREE.HemisphereLight(0xbcd2f0, 0x5d5a40, 0.35));
     window.addEventListener('resize', () => this.resize());
   }
 
@@ -117,10 +106,10 @@ export class Environment {
     const sh = SHADOWS[this.quality];
     this.csm = new CSM({
       camera, parent: this.scene, cascades: sh.cascades, maxFar: sh.far, mode: 'practical',
-      shadowMapSize: sh.size, lightDirection: this.sunDir.clone().negate(), lightIntensity: 3.2,
+      shadowMapSize: sh.size, lightDirection: this.sunDir.clone().negate(), lightIntensity: 4.4,
       shadowBias: -0.0003, lightMargin: 120, lightNear: 1, lightFar: 2000,
     });
-    for (const l of this.csm.lights) { l.shadow.normalBias = 0.03; l.color.setHex(0xffc48a); }
+    for (const l of this.csm.lights) { l.shadow.normalBias = 0.03; l.color.setHex(0xffe2bd); }
     this.csm.fade = true;
     const comp = new EffectComposer(this.renderer);
     comp.addPass(new RenderPass(this.scene, camera));

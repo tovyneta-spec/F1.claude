@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { crownGeometry, foliageMaterial, planted } from './foliage';
 import type { Track } from '@v10/track';
 import { clipOffset } from '../trackMesh';
 import { box, clearance, groundY, inPitArea, mergeGeometries, placeAt, placed, projectPoint, rng, themeColor, themeName } from './common';
@@ -37,8 +38,7 @@ export function buildDecor(track: Track): Decor {
   const rand = rng(7);
 
   // ── Jardines (18 módulos, uno por curva): parterre elíptico, gramíneas y flores
-  const tuft = new THREE.ConeGeometry(0.35, 0.9, 5); tuft.translate(0, 0.45, 0);
-  const bloom = new THREE.IcosahedronGeometry(0.22, 0); bloom.translate(0, 0.75, 0);
+  const bush = crownGeometry(6, 21, 0.75), greens: THREE.BufferGeometry[] = [];
   for (const d of decor.filter((x) => x.kind === 'jardin')) {
     const base = at(d);
     const yaw = faceTrack(track, d);
@@ -50,9 +50,10 @@ export function buildDecor(track: Track): Decor {
       const a = rand() * Math.PI * 2, r = Math.sqrt(rand());
       const off = new THREE.Vector3(Math.cos(a) * r * 4, 0.3, Math.sin(a) * r * 2.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
       const flower = rand() < 0.35;
-      solid.push(placed(flower ? bloom : tuft, base.clone().add(off), rand() * 6, flower ? [0xdd7157, 0xd5a12b, 0xf4f6f7, 0x43a5b6][k % 4] : [0x8fa35a, 0xb7a25c, 0x6f8f4a][k % 3], 0.8 + rand() * 0.5));
+      greens.push(planted(bush, base.clone().add(off), rand() * 6, flower ? 0.38 : 0.5 + rand() * 0.25, flower ? [0xd98a70, 0xdcb458, 0xe8e6da, 0x9a86c0][k % 4] : [0x8fa35a, 0xa79c5c, 0x7d9a50][k % 3]));
     }
   }
+
 
   // ── Banderines con el color de su sector (ondean en el sombreador)
   const flagGeo: THREE.BufferGeometry[] = [];
@@ -110,7 +111,7 @@ export function buildDecor(track: Track): Decor {
           solid.push(placed(t, base, yaw, k % 2 ? 0xf4f6f7 : 0xdd7157));
           for (let q = 0; q < 14; q++) {
             const a = (q / 14) * Math.PI * 2, r = 2.5 - k * 0.8;
-            solid.push(placed(bloom, base.clone().add(new THREE.Vector3(Math.cos(a) * r, 0.9 + k * 0.9, Math.sin(a) * r)), a, [0xdd7157, 0xd5a12b, 0xf4f6f7][q % 3], 1.3));
+            greens.push(planted(bush, base.clone().add(new THREE.Vector3(Math.cos(a) * r, 1.7 + k * 0.9, Math.sin(a) * r)), a, 0.5, [0xd98a70, 0xdcb458, 0xe8e6da][q % 3]));
           }
         }
         break;
@@ -127,6 +128,7 @@ export function buildDecor(track: Track): Decor {
 
   buildSectorExtras(track, group, solid, spinners);
 
+  if (greens.length) { const m = new THREE.Mesh(mergeGeometries(greens), foliageMaterial()); m.receiveShadow = true; m.userData.sinAO = true; group.add(m); }
   const sm = new THREE.Mesh(mergeGeometries(solid), std());
   sm.castShadow = true; sm.receiveShadow = true;
   group.add(sm);

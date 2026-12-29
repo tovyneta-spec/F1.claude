@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, placed } from './common';
+import { foliageMaterial } from './foliage';
 
 /** Corte de una bóveda: centro en el suelo, dirección lateral, semiancho y altura. */
 export interface Frame { p: THREE.Vector3; n: THREE.Vector3; half: number; h: number }
@@ -49,11 +50,16 @@ export function rib(f: Frame, depth: number, w: number, color: THREE.Color | num
   return placed(flat, new THREE.Vector3(), 0, color);
 }
 
+const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+
 /** Reúne piezas por zona en una malla opaca y otra luminosa: pocas llamadas y se descartan por zonas. */
 export class Batch {
   private readonly solid = new Map<string, THREE.BufferGeometry[]>();
   private readonly light = new Map<string, THREE.BufferGeometry[]>();
+  private readonly green = new Map<string, THREE.BufferGeometry[]>();
   private static push(m: Map<string, THREE.BufferGeometry[]>, k: string, g: THREE.BufferGeometry[]) { const l = m.get(k); if (l) l.push(...g); else m.set(k, [...g]); }
+  /** Vegetación de tarjetas (textura de hojas con recorte). */
+  leaf(zone: string, ...g: THREE.BufferGeometry[]) { Batch.push(this.green, zone, g); }
   add(zone: string, ...g: THREE.BufferGeometry[]) { Batch.push(this.solid, zone, g); }
   /** Piezas que brillan: su color puede pasar de 1. */
   glow(zone: string, ...g: THREE.BufferGeometry[]) { Batch.push(this.light, zone, g); }
@@ -64,6 +70,19 @@ export class Batch {
       const m = new THREE.Mesh(mergeGeometries(l), mat);
       m.name = zone; m.castShadow = shadow(zone); m.receiveShadow = true; m.userData.sinAO = true;
       group.add(m);
+    }
+    for (const [zone, l] of this.green) {
+      const m = new THREE.Mesh(mergeGeometries(l), foliageMaterial());
+      m.name = `${zone} (hojas)`; m.receiveShadow = true; m.userData.sinAO = true;
+      group.add(m);
+      if (!shadow(zone)) continue;
+      // La sombra la da un volumen sencillo por copa: hoja a hoja costaba más que el resto de la escena
+      const blobs: THREE.BufferGeometry[] = [], c = new THREE.Vector3(), s = new THREE.Vector3();
+      for (const g of l) { g.computeBoundingBox(); g.boundingBox!.getCenter(c); g.boundingBox!.getSize(s); if (s.y > 1) blobs.push(new THREE.IcosahedronGeometry(0.41, 1).scale(s.x, s.y, s.z).translate(c.x, c.y, c.z)); }
+      if (!blobs.length) continue;
+      const sh = new THREE.Mesh(mergeGeometries(blobs), SHADOW_ONLY);
+      sh.name = `${zone} (sombra)`; sh.castShadow = true; sh.userData.sinAO = true;
+      group.add(sh);
     }
     for (const [zone, l] of this.light) {
       const m = new THREE.Mesh(mergeGeometries(l), lit);

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Track } from '@v10/track';
 import { strip } from '../trackMesh';
-import { asphaltTexture, checkerTexture } from '../textures';
+import { checkerTexture } from '../textures';
+import { groundMaterial } from '../pbr';
 import { box, clearance, groundY, inPitArea, mergeGeometries, placeAt, placed, projectPoint, rng, themeColor } from './common';
 
 const GRAPHITE = 0x2b3135, WHITE = 0xf4f6f7, PETROL = 0x1c5f78;
@@ -54,7 +55,7 @@ function buildPits(track: Track, pits: { from: number; to: number; side: 1 | -1 
   const inPits = (i: number) => { const s = track.s[i]; return pits.from <= pits.to ? s >= pits.from && s <= pits.to : s >= pits.from || s <= pits.to; };
   const wall = (i: number) => (side > 0 ? track.barrierL[i] : track.barrierR[i]);
   const lane = strip(track, (i) => side * (wall(i) + 0.6), (i) => side * (wall(i) + 12), inPits, 0.02, 14, 14, undefined, false);
-  const laneMesh = new THREE.Mesh(lane, new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: new THREE.Color(1.25, 1.25, 1.25), roughness: 0.9 }));
+  const laneMesh = new THREE.Mesh(lane, groundMaterial('ASFALTO', 2.5, { color: new THREE.Color(1.2, 1.2, 1.2) }));
   laneMesh.receiveShadow = true;
   group.add(laneMesh);
   // Línea blanca del carril
@@ -336,23 +337,36 @@ function buildGrandstands(track: Track, group: THREE.Group, density: number): { 
 export interface Person { pos: THREE.Vector3; yaw: number }
 let crowdMat: THREE.MeshStandardMaterial | null = null;
 
+/** Cuatro espectadores (128 px cada uno): dos de pie, uno con los brazos en alto y uno con gorra. */
+function drawPeople(g: CanvasRenderingContext2D) {
+  g.clearRect(0, 0, 512, 256); g.lineCap = 'round'; g.lineJoin = 'round';
+  [['#c98f6c', '#2b1d14'], ['#e2b190', '#6b4526'], ['#8a5a3c', '#17100c'], ['#d8a27e', '#3a2618']].forEach(([skin, hair], k) => {
+    const x = k * 128 + 64, up = k === 2, line = (c: string, w: number, ...p: number[]) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x + p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(x + p[i], p[i + 1]); g.stroke(); };
+    line('#26303f', 17, -10, 160, -12, 246); line('#1f2836', 17, 11, 160, 13, 246);
+    for (const s of [-1, 1]) { const e = up ? [s * 26, 86, s * 40, 58, s * 34, 26] : k === 1 && s > 0 ? [26, 90, 38, 118, 16, 128] : [s * 26, 90, s * 33, 126, s * 28, 156]; line(skin, 10, ...e); line('#c4c4c4', 14, e[0], e[1], (e[0] + e[2]) / 2, (e[1] + e[3]) / 2); }
+    const t = g.createLinearGradient(x - 28, 0, x + 28, 0); t.addColorStop(0, '#9a9a9a'); t.addColorStop(0.45, '#f2f2f2'); t.addColorStop(1, '#a8a8a8');
+    g.fillStyle = t; g.beginPath(); g.moveTo(x - 29, 84); g.quadraticCurveTo(x, 70, x + 29, 84); g.lineTo(x + 23, 168); g.lineTo(x - 23, 168); g.fill();
+    line(skin, 12, 0, 62, 0, 76);
+    g.fillStyle = skin; g.beginPath(); g.ellipse(x, 48, 14, 18, 0, 0, 7); g.fill();
+    g.fillStyle = hair; g.beginPath(); g.ellipse(x, 39, 16, 14, 0, Math.PI, 0); g.fill(); if (k === 1) { g.fillRect(x - 16, 38, 5, 30); g.fillRect(x + 11, 38, 5, 30); }
+    if (k === 3) { g.fillStyle = '#dedede'; g.beginPath(); g.ellipse(x, 38, 16, 13, 0, Math.PI, 0); g.fill(); g.fillRect(x - 4, 35, 26, 5); }
+  });
+}
+
 /** Público instanciado que se mueve un poco (una llamada de dibujo por grupo). */
 export function crowdMesh(people: Person[], uniforms: { uTime: { value: number } }, rand: () => number): THREE.InstancedMesh {
   // Público: cuadros con silueta y color de ropa aleatorio; bailan un poco (sombreador)
-  const silhouette = crowdMat ? null : canvasTex(64, 128, (ctx) => {
-    ctx.clearRect(0, 0, 64, 128);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(32, 24, 14, 0, Math.PI * 2); ctx.fill();
-    ctx.fillRect(14, 40, 36, 60);
-    ctx.fillStyle = '#e9c7a8'; ctx.beginPath(); ctx.arc(32, 24, 12, 0, Math.PI * 2); ctx.fill();
-  });
-  const geo = new THREE.PlaneGeometry(0.6, 1.2); geo.translate(0, 0.6, 0);
+  const silhouette = crowdMat ? null : canvasTex(512, 256, drawPeople);
+  const geo = new THREE.PlaneGeometry(0.72, 1.44); geo.translate(0, 0.6, 0);
   const mat = crowdMat ?? new THREE.MeshStandardMaterial({ map: silhouette, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
   if (!crowdMat) mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uniforms.uTime;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       float ph = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 2.3;
-      transformed.y += max(0.0, sin(uTime * 3.0 + ph)) * 0.12 * step(0.6, fract(ph * 0.13));`);
+      transformed.y += max(0.0, sin(uTime * 3.0 + ph)) * 0.12 * step(0.6, fract(ph * 0.13));`)
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv.x = (vMapUv.x + floor(fract(sin(instanceMatrix[3].x * 12.9 + instanceMatrix[3].z * 78.2) * 43758.5) * 4.0)) / 4.0;');
+    // El color de la instancia tiñe solo la ropa (gris en la textura), no la piel ni el pelo
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', 'float tinte = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)); diffuseColor.rgb *= mix(vColor, vec3(1.0), smoothstep(0.015, 0.03, tinte));');
   };
   crowdMat = mat;
   const inst = new THREE.InstancedMesh(geo, mat, people.length);

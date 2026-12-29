@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { concretePbr, rockPbr, tyrePbr, wallMaterial } from '../pbr';
 import type { Track } from '@v10/track';
 import { clipOffset } from '../trackMesh';
-import { concreteTexture, fenceTexture, labelTexture, stoneTexture, tyreWallTexture } from '../textures';
+import { fenceTexture, labelTexture } from '../textures';
 import { box, groundY, mergeGeometries, placeAt, placed, themeColor, themeName } from './common';
 
 const STEP = 2; // muestras de pista entre vértices de los muros
@@ -100,9 +101,9 @@ export function buildFurniture(track: Track, profile: Float64Array): THREE.Group
     if (m.transparent) mesh.userData.sinAO = true;
     group.add(mesh);
   };
-  const concrete = new THREE.MeshStandardMaterial({ map: concreteTexture(), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
-  const stone = new THREE.MeshStandardMaterial({ map: stoneTexture(), vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
-  const tyres = new THREE.MeshStandardMaterial({ map: tyreWallTexture(), vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+  const concrete = wallMaterial(concretePbr(), { vertexColors: true, side: THREE.DoubleSide });
+  const stone = wallMaterial(rockPbr(), { vertexColors: true, side: THREE.DoubleSide });
+  const tyres = wallMaterial(tyrePbr(), { vertexColors: true, side: THREE.DoubleSide });
   const fenceMat = new THREE.MeshStandardMaterial({ map: fenceTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.5 });
   for (const side of [1, -1] as const) {
     const type = side > 0 ? track.barrierTL : track.barrierTR;
