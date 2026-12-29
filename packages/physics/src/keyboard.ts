@@ -21,7 +21,7 @@ export class KeyboardFilter {
   steer = 0;
   throttle = 0;
   brake = 0;
-  constructor(private cfg: CarConfig['keyboard']) {}
+  constructor(public cfg: CarConfig['keyboard']) {}
 
   reset(): void { this.steer = this.throttle = this.brake = 0; }
 

@@ -255,7 +255,7 @@ export class RacingLine {
   readonly mesh: THREE.Mesh;
   private readonly colors: Float32Array;
   private readonly attr: THREE.BufferAttribute;
-  constructor(private track: Track, private profile: Float64Array, offset?: Float64Array) {
+  constructor(private track: Track, public profile: Float64Array, offset?: Float64Array) {
     const off = offset ?? new Float64Array(track.n);
     const g = strip(track, (i) => off[i] - 0.4, (i) => off[i] + 0.4, () => true, LIFT + 0.006, 1, undefined, undefined, false);
     const n = g.attributes.position.count;

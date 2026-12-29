@@ -7,7 +7,7 @@ import { DIFFICULTIES, type Difficulty } from '../bots';
  *   cual al resto de la sala, cambiando solo el byte del identificador.
  */
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export const STATE_RATE_HZ = 30;
 export const MAX_PLAYERS = 8;
 export const ROOM_CODE_RE = /^[A-Z]{5}$/;
@@ -29,7 +29,7 @@ export interface PlayerInfo {
 }
 
 /** Ayudas que el anfitrión permite; las prohibidas se apagan durante la carrera. */
-export interface AidRules { abs: boolean; tc: boolean; esc: boolean; autoShift: boolean; line: boolean }
+export interface AidRules { abs: boolean; tc: boolean; esc: boolean; autoShift: boolean; line: boolean; /** Modo principiante: frenada automática, apoyo de dirección y vuelta sola a la pista. */ beginner: boolean }
 
 export interface RaceOptions {
   laps: number;
@@ -41,7 +41,7 @@ export interface RaceOptions {
 }
 export const MAX_BOTS = 9;
 export const MAX_LAPS = 30;
-export const DEFAULT_OPTIONS: RaceOptions = { laps: 5, collisions: true, aids: { abs: true, tc: true, esc: true, autoShift: true, line: true }, bots: 0, difficulty: 'media' };
+export const DEFAULT_OPTIONS: RaceOptions = { laps: 5, collisions: true, aids: { abs: true, tc: true, esc: true, autoShift: true, line: true, beginner: true }, bots: 0, difficulty: 'media' };
 
 /** Sala de espera → semáforo y carrera → resultados → sala de espera. */
 export type RoomPhase = 'lobby' | 'race' | 'results';
@@ -221,7 +221,7 @@ function parseOptions(v: unknown): RaceOptions | null {
   const a = o.aids;
   if (!a || typeof a !== 'object') return null;
   const aids = {} as AidRules;
-  for (const k of ['abs', 'tc', 'esc', 'autoShift', 'line'] as const) { if (typeof a[k] !== 'boolean') return null; aids[k] = a[k]; }
+  for (const k of ['abs', 'tc', 'esc', 'autoShift', 'line', 'beginner'] as const) { if (typeof a[k] !== 'boolean') return null; aids[k] = a[k]; }
   if (!Number.isInteger(o.bots) || o.bots < 0 || o.bots > MAX_BOTS || !Object.hasOwn(DIFFICULTIES, String(o.difficulty))) return null;
   return { laps: o.laps, collisions: o.collisions, aids, bots: o.bots, difficulty: o.difficulty };
 }

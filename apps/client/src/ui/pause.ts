@@ -3,7 +3,7 @@ import type { Aids, Vehicle } from '@v10/physics';
 import type { CompoundId } from '../../../../config/car.config';
 
 import type { AidRules } from '@v10/shared';
-import type { Settings } from '../core/settings';
+import type { Level, Settings } from '../core/settings';
 import type { Quality } from '../render/environment';
 
 export const NAME_KEY = 'v10club.name.v1';
@@ -79,7 +79,10 @@ export class PauseMenu {
       : `<button class="tog ${on ? 'on' : ''}" data-aid="${id}">${on ? 'Sí' : 'No'}</button>`);
     const pick = (name: string, opts: [string, string][], value: string) => `<span class="pick">${opts.map(([v, n]) => `<button data-${name}="${v}" class="${v === value ? 'on' : ''}">${n}</button>`).join('')}</span>`;
     switch (this.tab) {
-      case 'ayudas': return AID_ROWS.map(([k, n]) => row(n, sw(k, s.aids[k]))).join('') + row('Trazada con color de frenada', sw('line', s.line))
+      case 'ayudas': return row('Nivel', pick('level', [['principiante', 'Principiante'], ['experto', 'Experto']], s.level))
+        + (s.level === 'principiante' && rules?.beginner !== false
+          ? '<p>Principiante: el coche frena solo antes de las curvas, te ayuda a no salirte y vuelve a la pista si se atasca. El resto de ayudas y la trazada están siempre puestas.</p>'
+          : (s.level === 'principiante' ? '<p>Esta sala no permite el modo principiante.</p>' : '') + AID_ROWS.map(([k, n]) => row(n, sw(k, s.aids[k]))).join('') + row('Trazada con color de frenada', sw('line', s.line)))
         + (this.room ? '' : row('Fantasma de tu mejor vuelta', sw('ghost', s.ghost))) + row('Neumáticos', pick('compound', COMPOUNDS, this.car.compound));
       case 'graficos': {
         const auto = s.quality === 'auto' ? this.quality : s.autoQuality;
@@ -103,6 +106,7 @@ export class PauseMenu {
       else this.settings.aids[id as keyof Aids] = !this.settings.aids[id as keyof Aids];
       changed();
     });
+    all('[data-level]', (e) => { this.settings.level = e.dataset.level as Level; changed(); });
     all('[data-compound]', (e) => { this.car.compound = e.dataset.compound as CompoundId; changed(); });
     all('[data-quality]', (e) => {
       this.settings.quality = e.dataset.quality as Settings['quality'];

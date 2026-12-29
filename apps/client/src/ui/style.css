@@ -191,3 +191,11 @@ canvas { display: block; }
 @media (max-height: 720px) { .logo { margin-bottom: 4px; } .logo b { font-size: 60px; } .go { padding: 7px 14px; } .go b { font-size: 23px; } .menu .side { gap: 7px; } }
 @media (max-width: 700px) { .settings .split, .keygrid { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .lobby .cols { grid-template-columns: 1fr; } }
+
+/* Modo principiante: nivel en el menú, aviso de frenada y vuelta guiada */
+.levels { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .levels button { height: 40px; border-radius: 5px; font-weight: 700; font-size: 20px; background: rgba(255,255,255,0.1); } .levels .on { background: #12748a; }
+.lvl { font-size: 18px; line-height: 1.2; color: #c3cbd7; }
+.go.learn.new { background: #12748a; } .go.learn.new:hover { background: #17889f; } .go.learn.new span { color: #e2f7fb; }
+.coach { position: absolute; left: 50%; top: 31%; transform: translateX(-50%); padding: calc(5 * var(--u)) calc(16 * var(--u)); border-radius: calc(5 * var(--u)); background: #ffd23e; color: #161a20; font-weight: 700; font-size: calc(22 * var(--u)); opacity: 0; transition: opacity 0.15s; } .coach.show { opacity: 1; }
+.guide { position: fixed; left: 50%; top: 17%; transform: translateX(-50%); max-width: min(660px, 90vw); padding: 12px 22px; text-align: center; font: 600 25px/1.25 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #fff; background: rgba(8,11,17,0.86); border-radius: 8px; opacity: 0; transition: opacity 0.2s; pointer-events: none; } .guide.show { opacity: 1; } .guide.hidden { display: none; }
+.guide b { display: block; font-weight: 700; color: #ffd23e; } .guide kbd { display: inline-block; min-width: 32px; padding: 0 8px; border-radius: 4px; background: #fff; color: #161a20; font: inherit; }

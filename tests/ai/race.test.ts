@@ -60,11 +60,11 @@ describe('carrera de 10 bots, 3 vueltas', () => {
 });
 
 test('rodando solo, cada dificultad da el ritmo pedido y sin salirse', () => {
-  for (const [d, pace] of [['facil', 0.93], ['media', 0.97], ['dificil', 1]] as [Difficulty, number][]) {
+  for (const [d, pace] of [['muyfacil', 0.78], ['facil', 0.93], ['media', 0.97], ['dificil', 1]] as [Difficulty, number][]) {
     const f = new BotField(track, line, carConfig, () => 0.999), p = track.pointAt(track.length - 350), b = f.add(1, { ...BOTS[0], errors: 0 }, d, { x: p.pos.x, z: p.pos.z, yaw: p.yaw });
     const cross: number[] = [];
     let prev = b.driver.proj.s, off = 0;
-    for (let t = 0; cross.length < 4 && t < 400; t += DT) { f.step(DT, t, t * 1000, [], true); const q = b.driver.proj; if (prev - q.s > 2000) cross.push(t); prev = q.s; if (q.dist > track.width(q.i, q.d) + 0.5) off++; }
+    for (let t = 0; cross.length < 4 && t < 520; t += DT) { f.step(DT, t, t * 1000, [], true); const q = b.driver.proj; if (prev - q.s > 2000) cross.push(t); prev = q.s; if (q.dist > track.width(q.i, q.d) + 0.5) off++; }
     const lap = cross[3] - cross[2];
     console.log(`solo, ${d}: ${lap.toFixed(2)} s (ideal ${ideal.toFixed(2)}, ${((100 * ideal) / lap).toFixed(1)} %)`);
     expect(Math.abs(ideal / lap - pace)).toBeLessThan(0.015);
@@ -84,4 +84,20 @@ test('relevo: otro equipo toma el coche en plena marcha y sigue sin salto', () =
   console.log(`relevo: diferencia máxima en 5 s ${worst.toFixed(2)} m`);
   expect(worst).toBeLessThan(6);
   expect(b.driver.proj.dist).toBeLessThan(track.width(b.driver.proj.i, b.driver.proj.d));
+});
+
+test('muy fácil: los bots que se escapan esperan al jugador; en fácil no', () => {
+  const lead = (d: Difficulty) => {
+    const f = new BotField(track, line, carConfig, seeded(5)), p = track.pointAt(600);
+    const b = f.add(1, { ...BOTS[0], errors: 0 }, d, { x: p.pos.x, z: p.pos.z, yaw: p.yaw });
+    // Jugador lento: va a 25 m/s por el eje, desde 60 m por detrás
+    let s = 540, gap = 0;
+    for (let t = 1; t < 61; t += DT) { s += 25 * DT; const h = track.pointAt(s % track.length); f.step(DT, t, t * 1000, [{ id: 9, pos: h.pos, quat: b.car.quat, vel: b.car.vel.clone().normalize().scale(25), latencyMs: 0, human: true }], false); }
+    gap = b.driver.proj.s + (b.driver.proj.s < 600 ? track.length : 0) - s;
+    return gap;
+  };
+  const wait = lead('muyfacil'), go = lead('facil');
+  console.log(`ventaja a los 60 s sobre un jugador lento: muy fácil ${wait.toFixed(0)} m, fácil ${go.toFixed(0)} m`);
+  expect(wait).toBeLessThan(420);
+  expect(go).toBeGreaterThan(wait * 2);
 });

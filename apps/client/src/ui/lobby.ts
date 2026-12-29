@@ -4,7 +4,7 @@ import { fmtTime } from './hud';
 
 export const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 export const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
-const AIDS: [keyof AidRules, string][] = [['abs', 'ABS'], ['tc', 'Tracción'], ['esc', 'Estabilidad'], ['autoShift', 'Cambio automático'], ['line', 'Trazada']];
+const AIDS: [keyof AidRules, string][] = [['abs', 'ABS'], ['tc', 'Tracción'], ['esc', 'Estabilidad'], ['autoShift', 'Cambio automático'], ['line', 'Trazada'], ['beginner', 'Modo principiante']];
 
 /** Sala de espera (jugadores, decoración, opciones y chat) y tabla de resultados. */
 export class Lobby {

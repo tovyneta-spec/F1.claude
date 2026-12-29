@@ -1,11 +1,15 @@
-import { V3, Quat, clamp, BOTS, type BotProfile, type Difficulty } from '@v10/shared';
+import { V3, Quat, clamp, BOTS, DIFFICULTIES, type BotProfile, type Difficulty } from '@v10/shared';
 import { carContact, computeAeroEnv, RemoteContact, Vehicle, type AeroEnv, type BodyPose, type CarPose, type VehicleInput } from '@v10/physics';
 import type { Projection, RacingLineData, Track } from '@v10/track';
 import type { CarConfig } from '../../../config/car.config';
 import { BotDriver, Road, type Seen } from './driver';
 
 /** Coche que no lleva el pelotón: el del anfitrión (latencia 0) o el de un amigo. */
-export interface Outsider extends BodyPose { id: number; latencyMs: number }
+export interface Outsider extends BodyPose {
+  id: number; latencyMs: number;
+  /** Lo lleva una persona que sigue en carrera: en «Muy fácil», los bots lo esperan. */
+  human?: boolean;
+}
 
 export interface Bot {
   id: number;
@@ -100,6 +104,7 @@ export class BotField {
 
   private think(bots: Bot[], others: readonly Outsider[], time: number, dt: number) {
     const pose = (c: BodyPose): CarPose => { const fwd = c.quat.rotate(new V3(0, 0, 1)); return { pos: c.pos, fwd, speed: c.vel.dot(fwd) }; };
+    const human = new Set(others.filter((o) => o.human).map((o) => o.id));
     const L = this.track.length, seen: Seen[] = [], poses: CarPose[] = [];
     for (const c of [...bots.map((b) => ({ id: b.id, ...pick(b.car) })), ...others]) {
       const p = this.track.project(c.pos.x, c.pos.z, this.tmp);
@@ -114,6 +119,13 @@ export class BotField {
       if (ds > 0 && s < b.lastS) b.lap++;
       for (const d of this.track.meta.drsDetection) if (ds > 0 && ds < 50 && b.lastS < d && s >= d) b.drs = b.lap >= 2 && rest.some((o) => { const g = (o.s - s + L) % L; return g < Math.max(20, seen[k].v); });
       b.lastS = s;
+      // Muy fácil: el que va por delante de todos los jugadores levanta el pie, más cuanto más lejos
+      b.driver.ease = 1;
+      if (human.size && DIFFICULTIES[b.driver.difficulty].waits) {
+        let gap = Infinity;
+        for (const o of rest) if (human.has(o.id)) { const g = this.road.wrap(s - o.s); gap = Math.min(gap, g < 0 ? 0 : g); }
+        b.driver.ease = 1 - 0.55 * clamp((gap - 60) / 340, 0, 1);
+      }
       if (time >= 0) b.driver.think(b.car, rest, time, dt);
     });
   }

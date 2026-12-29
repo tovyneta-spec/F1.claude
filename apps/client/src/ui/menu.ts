@@ -1,6 +1,6 @@
 import { LIVERIES, ROOM_CODE_RE, randomRoomCode } from '@v10/shared';
 import type { CompoundId } from '../../../../config/car.config';
-import type { Settings } from '../core/settings';
+import type { Level, Settings } from '../core/settings';
 import { esc, hex } from './lobby';
 import { NAME_KEY, goToRoom } from './pause';
 
@@ -9,6 +9,9 @@ export type Screen = 'main' | 'garage' | null;
 export interface MenuActions {
   /** Empieza el contrarreloj. */
   drive(): void;
+  /** Vuelta guiada para aprender. */
+  guide(): void;
+  level(l: Level): void;
   settings(): void;
   livery(i: number): void;
   compound(c: CompoundId): void;
@@ -36,11 +39,15 @@ export class MainMenu {
   private on(sel: string, f: (e: Event) => void, type = 'click') { this.root.querySelector(sel)!.addEventListener(type, f); }
 
   private main() {
-    const rec = this.act.record();
+    const rec = this.act.record(), easy = this.settings.level === 'principiante';
     this.root.innerHTML = `
       <div class="side">
         <div class="logo"><b>SIERRA 125</b></div>
         <label class="cap">Tu nombre<input class="name" maxlength="20" placeholder="Escribe tu nombre" value="${esc(localStorage.getItem(NAME_KEY) ?? '')}"></label>
+        <div class="cap">Nivel</div>
+        <div class="levels">${([['principiante', 'Principiante'], ['experto', 'Experto']] as const).map(([v, n]) => `<button data-level="${v}" class="${v === this.settings.level ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <div class="lvl">${easy ? 'El coche frena solo antes de las curvas y te ayuda a no salirte' : 'Frenas y giras tú, con las ayudas que elijas en Ajustes'}</div>
+        ${easy ? `<button class="go learn ${this.settings.guided ? '' : 'new'}"><b>Vuelta guiada</b><span>Aprende a conducir en dos minutos</span></button>` : ''}
         <button class="go create"><b>Crear sala</b><span>Con amigos, con bots o con los dos</span></button>
         <div class="joinrow"><input class="code" maxlength="5" placeholder="CÓDIGO" aria-label="Código de sala"><button class="act join">Entrar en una sala</button></div>
         <button class="go solo"><b>Contrarreloj</b><span>${rec ? `Tu mejor vuelta: ${rec}` : 'Tú solo contra el reloj'}</span></button>
@@ -54,6 +61,8 @@ export class MainMenu {
     this.on('.join', join);
     code.addEventListener('input', () => code.classList.remove('bad'));
     code.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { this.act.level(b.dataset.level as Level); this.render(); }));
+    this.root.querySelector(".learn")?.addEventListener('click', () => this.act.guide());
     this.on('.solo', () => this.act.drive());
     this.on('.garage', () => this.open('garage'));
     this.on('.set', () => this.act.settings());

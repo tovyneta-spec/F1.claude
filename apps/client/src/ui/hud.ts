@@ -53,6 +53,7 @@ export class Hud {
         <div class="row"><span class="cap">Última</span><span class="last"></span></div>
         <div class="row"><span class="cap">Mejor</span><span class="best"></span></div>
       </div>
+      <div class="coach">El coche está frenando por ti</div>
       <div class="dash">
         <div class="left"><div class="drs">DRS</div><div class="aids"><span class="abs">ABS</span><span class="tc">TC</span><span class="esc">ESC</span><span class="auto">AUTO</span></div></div>
         <svg viewBox="0 0 220 206">
@@ -97,6 +98,9 @@ export class Hud {
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => b.classList.remove('show'), ms);
   }
+
+  /** Aviso de frenada automática (modo principiante). */
+  coach(on: boolean) { this.attr('.coach', 'class', on ? 'coach show' : 'coach'); }
 
   update(dt: number, car: Vehicle, timer: LapTimer, time: number, aids: Aids, drsAvailable: boolean, delta: number | null, dots: MapDot[], raceLap: string | null = null) {
     const t = car.telemetry;

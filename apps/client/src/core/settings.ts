@@ -4,12 +4,18 @@ import type { Volumes } from '../audio/gameAudio';
 import type { CameraMode } from '../render/cameras';
 import type { Quality } from '../render/environment';
 
+export type Level = 'principiante' | 'experto';
+
 export interface Settings {
   quality: 'auto' | Quality;
   /** Nivel que ha elegido la detección automática (null = aún sin probar). */
   autoQuality: Quality | null;
   dynamicRes: boolean;
   volumes: Volumes;
+  /** Principiante: todas las ayudas, más las que frenan y corrigen. Experto: las de `aids`. */
+  level: Level;
+  /** Ya ha hecho la vuelta guiada. */
+  guided: boolean;
   aids: Aids;
   line: boolean;
   ghost: boolean;
@@ -23,6 +29,7 @@ const KEY = 'v10club.ajustes.v1';
 const DEFAULTS: Settings = {
   quality: 'auto', autoQuality: null, dynamicRes: true,
   volumes: { master: 0.7, engine: 0.8, effects: 0.8 },
+  level: 'principiante', guided: false,
   aids: { abs: true, tc: true, esc: true, autoShift: true },
   line: true, ghost: true, compound: 'medium', camera: 'chase', livery: 0,
 };

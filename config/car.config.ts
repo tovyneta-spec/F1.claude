@@ -209,6 +209,37 @@ export const carConfig = {
     brakeRise: 6.0,
     brakeFall: 9.0,
   },
+
+  // ── Modo principiante (el coche es el mismo; cambian las ayudas y lo que castiga salirse) ──
+  beginner: {
+    /** Hierba y grava más benévolas: siguen frenando, pero no atrapan. */
+    surfaces: { grass: { grip: 0.8, rolling: 0.03, bump: 0.006 }, gravel: { grip: 0.65, rolling: 0.12, bump: 0.01 } },
+    /** Control de tracción y estabilidad que actúan antes. */
+    tc: { targetSlip: 0.075, gain: 3.5 },
+    esc: { slipAngleLimit: 0.07, yawMargin: 0.06, countersteer: 1, brakeGain: 2800 },
+    /** Dirección más suave: fracción del límite y de la velocidad de giro del teclado. */
+    steerLimit: 0.95,
+    steerRate: 0.7,
+    /** Frenada automática: agarre que da por seguro (el del experto ronda 0,92). */
+    coachGrip: 0.62,
+    /** Apoyo de dirección cuando el coche va a salirse (0 = nada). */
+    laneHelp: 0.6,
+    /** Segundos atascado, o del revés, antes de volver solo a la pista. */
+    rescueAfter: 2.5,
+  },
 };
 
 export type CarConfig = typeof carConfig;
+
+const { surfaces, tc, esc, steerLimit, steerRate } = carConfig.beginner;
+/** El mismo coche con los ajustes del modo principiante. */
+export const beginnerConfig: CarConfig = {
+  ...carConfig,
+  surfaces: { ...carConfig.surfaces, ...surfaces },
+  aids: { ...carConfig.aids, tc, esc },
+  keyboard: {
+    ...carConfig.keyboard,
+    steerLimit: carConfig.keyboard.steerLimit.map(([v, k]) => [v, v <= 60 ? k : k * steerLimit]),
+    steerRate: carConfig.keyboard.steerRate.map(([v, k]) => [v, k * steerRate]),
+  },
+};

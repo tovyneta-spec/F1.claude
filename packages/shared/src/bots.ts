@@ -27,8 +27,9 @@ export const BOTS: readonly BotProfile[] = [
   { name: 'Ximena Cor', style: 'veterana', attack: 0.6, defend: 0.85, errors: 0.5, pace: -0.006, reaction: 0.25 },
 ];
 
-export type Difficulty = 'facil' | 'media' | 'dificil';
-export const DIFFICULTIES: Record<Difficulty, { name: string; /** Ritmo sobre la vuelta ideal. */ pace: number; /** Fallos por vuelta de un piloto medio. */ errorsPerLap: number }> = {
+export type Difficulty = 'muyfacil' | 'facil' | 'media' | 'dificil';
+export const DIFFICULTIES: Record<Difficulty, { name: string; /** Ritmo sobre la vuelta ideal. */ pace: number; /** Fallos por vuelta de un piloto medio. */ errorsPerLap: number; /** Los que se escapan levantan el pie hasta que llegue un jugador. */ waits?: boolean }> = {
+  muyfacil: { name: 'Muy fácil', pace: 0.78, errorsPerLap: 0.5, waits: true },
   facil: { name: 'Fácil', pace: 0.93, errorsPerLap: 0.7 },
   media: { name: 'Media', pace: 0.97, errorsPerLap: 0.35 },
   dificil: { name: 'Difícil', pace: 1, errorsPerLap: 0.15 },

@@ -6,9 +6,9 @@ import './ui/style.css';
 import * as THREE from 'three';
 import { Vehicle, KeyboardFilter, type VehicleInput } from '@v10/physics';
 import { V3, Quat } from '@v10/shared';
-import { createSierra, createTestTrack, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, gridSpot, type Projection } from '@v10/track';
+import { createSierra, createTestTrack, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, Coach, gridSpot, type Projection } from '@v10/track';
 import { BotField, botProfile, STAND_IN, type Outsider } from '@v10/ai';
-import { carConfig } from '../../../config/car.config';
+import { beginnerConfig, carConfig } from '../../../config/car.config';
 import { Input } from './core/input';
 import { DENSITY, RES_SCALE, Environment, type Quality } from './render/environment';
 import { buildFacilities, nearStand } from './render/track/facilities';
@@ -19,6 +19,7 @@ import { buildTrackMeshes, RacingLine, rubberMarks } from './render/trackMesh';
 import { buildFurniture } from './render/track/furniture';
 import { CarModel, OWN_LOD, type CarVisual } from './render/car/carModel';
 import { CameraRig, CAMERA_NAMES } from './render/cameras';
+import { Guide } from './ui/guide';
 import { Hud, fmtDelta, fmtTime } from './ui/hud';
 import type { MapDot } from './ui/minimap';
 import { GameAudio, type EngineSource } from './audio/gameAudio';
@@ -49,6 +50,7 @@ const settings = loadSettings();
 const benchmark = params.has('bench');
 /** Pruebas automáticas: sin resolución dinámica, sin detección y sin guardar récords. */
 const scripted = params.has('auto') || params.has('fast') || benchmark;
+if (scripted) settings.level = params.get('nivel') === 'principiante' ? 'principiante' : 'experto';
 // Calidad (PLAN §5): ?calidad= manda; si no, la elegida en ajustes; si no, la detectada
 const qp = params.get('calidad') as Quality | null;
 const autoQuality = !(qp && QUALITY_ORDER.includes(qp)) && settings.quality === 'auto';
@@ -115,12 +117,19 @@ const tele = new Telemetry(app, car);
 /** Ayudas del coche: las tuyas, menos las que la sala no permite. */
 function syncAids() {
   if (benchmark) return; // la prueba de FPS la conduce el piloto, con todas las ayudas
+  easy = settings.level === 'principiante' && !coolDown && (net?.state?.options.aids.beginner ?? true);
+  car.cfg = easy ? beginnerConfig : carConfig;
+  keyboard.cfg = car.cfg.keyboard;
+  racingLine.profile = easy ? coach.profile : profile;
   const r = net?.state?.options.aids;
-  for (const k of ['abs', 'tc', 'esc', 'autoShift'] as const) car.aids[k] = coolDown || (settings.aids[k] && (r?.[k] ?? true));
+  for (const k of ['abs', 'tc', 'esc', 'autoShift'] as const) car.aids[k] = coolDown || ((easy || settings.aids[k]) && (r?.[k] ?? true));
 }
-const lineAllowed = () => settings.line && (net?.state?.options.aids.line ?? true);
+const lineAllowed = () => (easy || settings.line) && (net?.state?.options.aids.line ?? true);
 /** Ya ha cruzado la meta: el piloto automático lleva el coche despacio y tú miras. */
 let coolDown = false;
+/** Modo principiante activo: elegido y permitido por la sala. */
+let easy = false;
+const coach = new Coach(track, beginnerConfig, idealLine);
 syncAids();
 car.compound = settings.compound;
 const audio = new GameAudio(settings.volumes);
@@ -150,10 +159,19 @@ function saveRecord() {
   if (net || (scripted && !params.has('record'))) return;
   try { localStorage.setItem(RECORD_KEY, JSON.stringify({ best: timer.exportBest(), ghost: ghost?.saved ?? null })); } catch { /* sin espacio o navegación privada */ }
 }
+const guide = net || scripted && !params.has('guia') ? null : new Guide(app, track, input, () => { settings.guided = true; applySettings(); });
 // ── Menú principal y garaje (solo fuera de una sala) ─────────────────────
 const studio = net || scripted ? null : new Studio(env.scene);
 const menu = !studio || params.get('pista') ? null : new MainMenu(app, settings, {
   drive: () => { menu!.open(null); restartLap(); },
+  guide: () => {
+    menu!.open(null);
+    toPlace(grid.pos.x, grid.pos.z, grid.yaw);
+    track.project(car.pos.x, car.pos.z, proj, 0);
+    ghost?.restart();
+    guide!.start(proj.s);
+  },
+  level: (l) => { settings.level = l; applySettings(); },
   settings: () => pause.toggle(),
   livery: (i) => { setLivery(i); settings.livery = i; applySettings(); },
   compound: (c) => { car.compound = c; settings.compound = c; applySettings(); },
@@ -167,7 +185,7 @@ const pause: PauseMenu = new PauseMenu(app, input, car, settings, quality, apply
     rules: () => net.state?.options.aids ?? null,
   },
   restart: () => restartLap(),
-  toMenu: menu && (() => { car.reset(grid.pos.x, grid.pos.z, grid.yaw, track); timer.abort(); ghost?.restart(); menu.open('main'); }),
+  toMenu: menu && (() => { car.reset(grid.pos.x, grid.pos.z, grid.yaw, track); timer.abort(); ghost?.restart(); guide?.stop(); menu.open('main'); }),
   fromMenu: () => !!inMenu(),
 });
 const still = parked(car);
@@ -176,6 +194,7 @@ let podium: Podium | null = null;
 /** Vuelta lanzada: a 350 m de meta y a 200 km/h, con los neumáticos en temperatura. */
 function restartLap() {
   if (net) return respawn();
+  guide?.stop();
   const p = track.pointAt(track.length - 350);
   car.reset(p.pos.x, p.pos.z, p.yaw, track, 200 / 3.6);
   car.setTyreTemp(90);
@@ -198,7 +217,7 @@ let simTime = 0;
 let drsArmed = false;
 let simClock = NaN; // hora (servidor, ms) del último paso de física
 
-function respawn() {
+function respawn(text = 'De vuelta a la pista') {
   if (held()) return;
   track.project(car.pos.x, car.pos.z, proj, proj.i);
   const p = track.pointAt(proj.s);
@@ -206,7 +225,7 @@ function respawn() {
   net?.markTeleport();
   lastReset = simTime;
   keyboard.reset();
-  hud.toast('De vuelta a la pista');
+  hud.toast(text);
 }
 
 // ?auto=1: piloto automático (pruebas y capturas) por la trazada ideal; &line=-2.5 lo lleva por un desplazamiento fijo
@@ -254,6 +273,11 @@ if (net && remotes && lobby && field) {
   net.onLeave = (p) => { remotes.remove(p.id); field.remove(p.id); if (p.id !== net.myId && !p.bot) hud.toast(`${p.name} ha salido`, 1800); };
   net.onChat = () => lobby.chat(net.chat);
   net.onState = (st: RoomState, prev) => {
+    // Sala recién creada por un principiante: bots que esperan (una vez; luego decide el anfitrión)
+    if (st.phase === 'lobby' && net.isHost && st.players.length === 1 && settings.level === 'principiante' && !sessionStorage.getItem(`v10club.bots.${room}`)) {
+      sessionStorage.setItem(`v10club.bots.${room}`, '1');
+      net.command({ t: 'options', options: { ...st.options, difficulty: 'muyfacil' } });
+    }
     for (const p of st.players) {
       const old = prev?.players.find((x) => x.id === p.id);
       if (old && old.connected !== p.connected && p.id !== net.myId) hud.toast(p.connected ? `${p.name} ha vuelto` : `${p.name} ha perdido la conexión`, 1800);
@@ -380,8 +404,8 @@ let lastFull = 0;
 /** Un paso de los coches que lleva este equipo como anfitrión. */
 function stepBots(t: number) {
   const others: Outsider[] = [];
-  if (racing()) others.push({ id: net!.myId, pos: car.pos, quat: car.quat, vel: car.vel, latencyMs: 0 });
-  for (const [id, r] of remotes!.remotes) if (r.valid && !field!.bots.has(id)) others.push({ id, ...remotes!.poseAt(r, t), latencyMs: Math.max(1, remotes!.latency(id)) });
+  if (racing()) others.push({ id: net!.myId, pos: car.pos, quat: car.quat, vel: car.vel, latencyMs: 0, human: !coolDown });
+  for (const [id, r] of remotes!.remotes) if (r.valid && !field!.bots.has(id)) others.push({ id, ...remotes!.poseAt(r, t), latencyMs: Math.max(1, remotes!.latency(id)), human: net!.players.get(id)?.bot === false && net!.standings.find((x) => x.id === id)?.status === 'run' });
   field!.step(DT, (t - net!.state!.start!.offAt) / 1000, t, others, net!.state!.options.collisions);
   for (const b of field!.bots.values()) net!.sendCar(b.car, t, b.id, b.teleports);
 }
@@ -389,6 +413,13 @@ function stepBots(t: number) {
 let aero: ReturnType<RemoteCars['aero']> | undefined;
 /** Espectador sin coche en pista (ha entrado con la carrera empezada). */
 const watchingOnly = () => watching && !coolDown;
+
+/** ¿Hay sitio para reaparecer sin caerle encima a otro? */
+function clearHere() {
+  const p = track.pointAt(proj.s).pos;
+  if (remotes) for (const r of remotes.remotes.values()) if (r.valid && Math.hypot(r.sample.pos.x - p.x, r.sample.pos.z - p.z) < 14) return false;
+  return true;
+}
 
 function physicsStep(stepServerTime: number) {
   const shiftUp = input.consume('shiftUp'), shiftDown = input.consume('shiftDown');
@@ -401,10 +432,14 @@ function physicsStep(stepServerTime: number) {
   } else if (coolDown) cooler!.update(car, vin);
   else if (pilot) pilot.update(car, vin);
   else keyboard.update(DT, { left: input.held('left'), right: input.held('right'), throttle: input.held('throttle'), brake: input.held('brake') }, car.telemetry.speed, vin);
+  coach.braking = false;
+  if (easy && !hold && !coolDown && !pilot) coach.assist(car, proj, vin);
   vin.shiftUp = shiftUp; vin.shiftDown = shiftDown;
   // DRS: libre en las zonas en contrarreloj; en carrera, solo a menos de 1 s del de delante. Se cierra al frenar
   const prevS = proj.s;
   track.project(car.pos.x, car.pos.z, proj, proj.i);
+  // Rescate: del principiante, y del piloto automático de las pruebas (que no sabe pulsar R)
+  if ((easy || pilot) && !hold && !coolDown && !watchingOnly() && coach.needsRescue(car, proj, pilot ? vin.throttle > 0.1 : input.held('throttle'), DT) && clearHere()) respawn('Te hemos devuelto a la pista');
   if (net) detectDrs(prevS);
   const inZone = track.inDrsZone(proj.s) && (!net || drsGranted);
   if (!inZone) drsArmed = false;
@@ -541,6 +576,7 @@ function advance(draw: boolean) {
     ['aidLine', () => (settings.line = !settings.line), 'Trazada'],
   ];
   for (const [a, f, name] of aidKeys) if (input.consume(a)) {
+    if (easy) { hud.toast('En modo Principiante las ayudas van siempre puestas', 2000); continue; }
     f();
     applySettings();
     const rule = net?.state?.options.aids, key = ({ aidAbs: 'abs', aidTc: 'tc', aidEsc: 'esc', aidGear: 'autoShift', aidLine: 'line' } as const)[a as 'aidAbs'];
@@ -625,8 +661,10 @@ function advance(draw: boolean) {
   if (++framesSincePrepare > 120) { framesSincePrepare = 0; env.prepare(env.scene); }
   const showLine = lineAllowed() && !watching && !screen && !podium;
   racingLine.mesh.visible = showLine;
-  if (showLine) racingLine.update(proj.s, Math.abs(car.telemetry.speed));
+  if (showLine) racingLine.update(proj.s, Math.abs(car.telemetry.speed), easy ? 15 : 32);
   hud.update(dt, car, timer, simTime, car.aids, track.inDrsZone(proj.s) && (!net || drsGranted), timer.delta(proj.s, simTime), mapDots(), racing() ? `Vuelta ${Math.max(1, lapSeen)}/${net!.state!.options.laps}` : null);
+  hud.coach(coach.braking && !screen && !paused);
+  guide?.update({ s: proj.s, speed: car.telemetry.speed, drsZone: track.inDrsZone(proj.s), drsOpen: car.drsPos > 0.5 }, now, !screen && !pause.visible);
   tele.draw();
   const t1 = performance.now();
   env.render(rig.camera);
@@ -639,4 +677,4 @@ function advance(draw: boolean) {
 requestAnimationFrame(() => { frame(); requestAnimationFrame(() => document.getElementById('splash')?.remove()); });
 
 // Ganchos para pruebas automáticas (capturas): ?auto=1 conduce con un piloto simple.
-(window as unknown as Record<string, unknown>).__v10 = { car, track, park, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env, menu, get podium() { return podium; } };
+(window as unknown as Record<string, unknown>).__v10 = { car, coach, guide, get easy() { return easy; }, respawn, track, park, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env, menu, get podium() { return podium; } };

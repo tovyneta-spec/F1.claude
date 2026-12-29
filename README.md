@@ -16,7 +16,8 @@ Uso privado. Repositorio de trabajo: `f1.claude`.
 | 7 | Salas y carreras online ([docs/FASE7.md](docs/FASE7.md)) | Aprobada |
 | 8 | Bots ([docs/FASE8.md](docs/FASE8.md)) | Aprobada |
 | 9 | Menús, podio, optimización y publicación ([docs/FASE9.md](docs/FASE9.md)) | Aprobada |
-| 10 | Ambientación: río, túnel, invernadero, hitos y fuegos artificiales ([docs/FASE10.md](docs/FASE10.md)) | Pendiente de visto bueno |
+| 10 | Ambientación: río, túnel, invernadero, hitos y fuegos artificiales ([docs/FASE10.md](docs/FASE10.md)) | Aprobada |
+| 11 | Modo principiante, vuelta guiada y bots «Muy fácil» ([docs/FASE11.md](docs/FASE11.md)) | Pendiente de visto bueno |
 
 ## Requisitos
 

@@ -35,7 +35,7 @@ export class Road {
  * Agarre que usa el piloto para cumplir el ritmo pedido (fracción de la vuelta
  * ideal). Medido con el propio bot rodando solo: tests/ai/race.test.ts.
  */
-export function gripForPace(pace: number): number { return clamp(0.845 + (pace - 1) * 2.36, 0.4, 0.87); }
+export function gripForPace(pace: number): number { return clamp(pace < 0.93 ? 0.68 + (pace - 0.93) * 1.5 : 0.845 + (pace - 1) * 2.36, 0.36, 0.87); }
 
 /** Anchura que ocupa un coche más un margen (m). */
 const SIDE = 2.6;
@@ -62,6 +62,8 @@ export class BotDriver {
   private cornerSeen = -1;
   private stuckFor = 0;
   cool = false;
+  /** Fracción del ritmo mientras espera a los jugadores (1: no espera). */
+  ease = 1;
   /** Necesita que lo recoloquen en la pista (como la tecla R del jugador). */
   stuck = false;
   readonly stats = { tries: 0, passes: 0, mistakes: 0, defends: 0 };
@@ -200,7 +202,7 @@ export class BotDriver {
     const away = Math.abs(p.d - road.at(road.line.offset, p.s));
     if (vt < 90) vt *= 1 - Math.min(0.22, Math.max(0, away - 0.6) * 0.036);
     if (p.dist > track.width(p.i, p.d) + 0.8) vt = Math.min(vt * 0.8, 45); // por la hierba, con calma
-    vt = Math.min(vt, Math.max(0, this.vLimit));
+    vt = Math.min(vt * this.ease, Math.max(0, this.vLimit));
     const e = vt - v;
     out.throttle = clamp(0.25 + e * 0.55, 0, 1);
     out.brake = clamp(-e * 0.28 - 0.08, 0, 1);

@@ -110,7 +110,8 @@ export interface VehicleTelemetry {
  * Sin dependencias de navegador ni de Three.js.
  */
 export class Vehicle {
-  readonly cfg: CarConfig;
+  /** Se puede cambiar en marcha por una variante del mismo coche (modo principiante). */
+  cfg: CarConfig;
   readonly tyre: TyreModel;
   readonly engine: Engine;
   readonly wheels: Wheel[];
