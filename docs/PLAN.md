@@ -4,7 +4,7 @@ Proyecto: juego de carreras online de monoplazas V10 en el navegador.
 Estado: **aprobado el 2026-12-27** con las opciones por defecto:
 - Alojamiento: Fly.io, un único servidor Node para la web y el WebSocket.
 - Velocidad punta de referencia: 340 km/h **sin DRS**.
-- Nombre visible del juego: **V10 Club** (el repo sigue siendo `f1.claude`).
+- Nombre visible del juego: **Sierra 125** (el repo sigue siendo `f1.claude`).
 - GitHub Actions con los tests: sí. Penalización de +3 s por atajo con ganancia: sí.
 
 ---

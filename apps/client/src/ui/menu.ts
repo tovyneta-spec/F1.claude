@@ -39,7 +39,7 @@ export class MainMenu {
     const rec = this.act.record();
     this.root.innerHTML = `
       <div class="side">
-        <div class="logo"><b>V10 CLUB</b><span>Sierra 125</span></div>
+        <div class="logo"><b>SIERRA 125</b></div>
         <label class="cap">Tu nombre<input class="name" maxlength="20" placeholder="Escribe tu nombre" value="${esc(localStorage.getItem(NAME_KEY) ?? '')}"></label>
         <button class="go create"><b>Crear sala</b><span>Con amigos, con bots o con los dos</span></button>
         <div class="joinrow"><input class="code" maxlength="5" placeholder="CÓDIGO" aria-label="Código de sala"><button class="act join">Entrar en una sala</button></div>

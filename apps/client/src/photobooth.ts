@@ -189,8 +189,8 @@ function setCamera() {
 function updateInfo() {
   const l = LIVERIES[deco];
   info.innerHTML = view === 'galeria'
-    ? `<b>V10 Club · photobooth</b><br>${NAMES[view]}: 10 equipos ficticios`
-    : `<b>V10 Club · photobooth</b> — ${NAMES[view]}<br>` +
+    ? `<b>Sierra 125 · photobooth</b><br>${NAMES[view]}: 10 equipos ficticios`
+    : `<b>Sierra 125 · photobooth</b> — ${NAMES[view]}<br>` +
       `Decoración: <b>${l.team}</b> · nº ${l.number} · LOD${lod} (${tris[lod].toLocaleString('es-ES')} triángulos)<br>` +
       `Medidas del modelo: <b>${measured.z.toFixed(2).replace('.', ',')} × ${measured.x.toFixed(2).replace('.', ',')} × ${measured.y.toFixed(2).replace('.', ',')} m</b> (objetivo 5,5 × 2 × 0,95) · batalla ${cfg.wheelbase.toFixed(1).replace('.', ',')} m` +
       (steerDeg ? ` · dirección ${steerDeg}°` : '') + (drs ? ' · DRS abierto' : '');

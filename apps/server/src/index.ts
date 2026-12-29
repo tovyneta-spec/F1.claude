@@ -16,7 +16,7 @@ const server = createGameServer({
   log: (m) => console.log(new Date().toISOString().slice(11, 19), m),
 });
 server.listen().then((p) => {
-  console.log(`V10 Club · servidor en http://localhost:${p} (WebSocket en /ws)`);
+  console.log(`Sierra 125 · servidor en http://localhost:${p} (WebSocket en /ws)`);
   if (netsim) console.log(`simulador de red: ${netsim.latencyMs} ms ± ${netsim.jitterMs} ms, ${netsim.delayedPct} % retrasados +${netsim.delayedExtraMs} ms (en cada sentido)`);
   if (!fs.existsSync(dist)) console.log('(sin web compilada: usa npm run dev para el cliente con Vite)');
 });

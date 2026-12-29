@@ -1,4 +1,4 @@
-# V10 Club
+# Sierra 125
 
 Juego de carreras online de monoplazas V10 en el navegador, para correr entre amigos.
 Uso privado. Repositorio de trabajo: `f1.claude`.
