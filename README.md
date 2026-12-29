@@ -18,7 +18,7 @@ Uso privado. Repositorio de trabajo: `f1.claude`.
 | 9 | Menús, podio, optimización y publicación ([docs/FASE9.md](docs/FASE9.md)) | Aprobada |
 | 10 | Ambientación: río, túnel, invernadero, hitos y fuegos artificiales ([docs/FASE10.md](docs/FASE10.md)) | Aprobada |
 | 11 | Modo principiante, vuelta guiada y bots «Muy fácil» ([docs/FASE11.md](docs/FASE11.md)) | Aprobada |
-| 12 | Realismo gráfico: cielo, materiales con relieve, hierba 3D y árboles ([docs/FASE12.md](docs/FASE12.md)) | Pendiente de visto bueno |
+| 12 | Realismo gráfico: cielo, materiales con relieve, hierba 3D y árboles ([docs/FASE12.md](docs/FASE12.md)) | Aprobada |
 
 ## Requisitos
 
