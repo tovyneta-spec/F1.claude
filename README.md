@@ -13,8 +13,9 @@ Uso privado. Repositorio de trabajo: `f1.claude`.
 | 4 | Coche definitivo generado por código, 10 decoraciones ([docs/FASE4.md](docs/FASE4.md)) | Aprobada |
 | 5 | Circuito Sierra 125: 18 curvas, barreras, atajos y entorno ([docs/FASE5.md](docs/FASE5.md)) | Aprobada |
 | 6 | HUD, cámaras, sonido y contrarreloj ([docs/FASE6.md](docs/FASE6.md)) | Aprobada |
-| 7 | Salas y carreras online ([docs/FASE7.md](docs/FASE7.md)) | Pendiente de visto bueno |
-| 8-9 | Bots, menús y publicación | — |
+| 7 | Salas y carreras online ([docs/FASE7.md](docs/FASE7.md)) | Aprobada |
+| 8 | Bots ([docs/FASE8.md](docs/FASE8.md)) | Pendiente de visto bueno |
+| 9 | Menús, podio, optimización y publicación | — |
 
 ## Requisitos
 
@@ -53,7 +54,8 @@ node tools/photobooth/photobooth.cjs photobooth-out 2
 1. Pausa (Esc) → **Crear sala**: la dirección pasa a `…/#/sala/ABCDE`.
 2. **Copiar enlace** y abrirlo en otro navegador (u otro ordenador de la misma red,
    cambiando `localhost` por la IP del equipo que ejecuta `npm run dev`).
-3. Cada uno elige nombre y coche y pulsa **Estoy listo**; el anfitrión pulsa **Empezar carrera**.
+3. Cada uno elige nombre y coche y pulsa **Estoy listo**; el anfitrión elige vueltas, bots
+   y dificultad, y pulsa **Empezar carrera**. También puedes correr solo contra los bots.
 
 Para probar con mala conexión: `?netsim=50,10,2,200` en la dirección del navegador
 (50 ms ± 10 ms por sentido, 2 % de mensajes retrasados 200 ms más), o

@@ -229,14 +229,15 @@ export class Track implements Surface, Barriers {
   nearest(x: number, z: number, hint = -1): number {
     // Búsqueda local rápida alrededor de una pista previa (coches en movimiento).
     if (hint >= 0) {
-      let best = hint, bd = this.d2(hint, x, z);
+      let best = hint, bd = this.d2(hint, x, z), at = 0;
       for (let k = 1; k < 40; k++) {
         const a = (hint + k) % this.n, b = (hint - k + this.n) % this.n;
         const da = this.d2(a, x, z), db = this.d2(b, x, z);
-        if (da < bd) { bd = da; best = a; }
-        if (db < bd) { bd = db; best = b; }
+        if (da < bd) { bd = da; best = a; at = k; }
+        if (db < bd) { bd = db; best = b; at = k; }
       }
-      if (bd < 900) return best;
+      // En el borde de la ventana, el mínimo está más allá (la pista venía de otro coche)
+      if (bd < 900 && at < 38) return best;
     }
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
     let best = -1, bd = Infinity;

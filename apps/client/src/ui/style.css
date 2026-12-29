@@ -151,7 +151,7 @@ select.btn { appearance: none; }
 .lobby .code { font-size: 44px; font-weight: 800; line-height: 1; letter-spacing: 0.03em; }
 .lobby .cap { font-weight: 700; font-size: 15px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--dim); }
 .lobby section > .cap { margin: 18px 0 8px; } .lobby .team { color: #fff; }
-.lobby .cols { display: grid; grid-template-columns: 1.15fr 0.9fr 1fr; gap: 30px; }
+.lobby .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.9fr) minmax(0, 1fr); gap: 30px; }
 .lobby input { width: 100%; font: 600 20px 'Barlow Condensed', sans-serif; color: #fff; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16); border-radius: 5px; padding: 8px 12px; }
 .lobby input:focus, .lobby button:focus-visible { outline: 2px solid #45c8ff; outline-offset: 1px; }
 .lobby button { font-family: inherit; color: #fff; border: 0; cursor: pointer; } .lobby button:disabled { cursor: default; }
@@ -159,6 +159,8 @@ select.btn { appearance: none; }
 .act:hover:not(:disabled) { filter: brightness(1.2); } .act.main { background: #1fae5b; font-size: 24px; padding: 11px 30px; } .act.main:disabled { background: rgba(255,255,255,0.1); color: var(--dim); }
 .pl { display: grid; grid-template-columns: 6px 1fr auto; gap: 11px; align-items: center; height: 35px; border-top: 1px solid rgba(255,255,255,0.07); }
 .pl i { height: 23px; } .pl b { font-weight: 700; font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pl em { color: var(--dim); font-style: normal; font-weight: 500; } .pl span { color: var(--dim); } .pl .ok { color: #3fe386; } .pl.off { opacity: 0.5; }
+.botlist { color: var(--dim); font-size: 17px; line-height: 1.45; margin-top: 7px; } .botlist span { color: #dfe5ef; border-left: 4px solid; padding-left: 5px; margin: 0 9px 0 3px; white-space: nowrap; }
+.lobby .tog.wide { width: 96px; background: #12748a; color: #fff !important; }
 .liveries { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; } .liveries button { height: 32px; border-radius: 4px; } .liveries .on { outline: 3px solid #fff; outline-offset: 2px; } .liveries button:disabled { opacity: 0.22; }
 .lobby .row { display: flex; justify-content: space-between; align-items: center; height: 39px; border-top: 1px solid rgba(255,255,255,0.07); font-weight: 600; }
 .step { display: flex; align-items: center; gap: 12px; } .step b { min-width: 28px; text-align: center; font-size: 25px; font-weight: 800; } .step button { width: 31px; height: 29px; font-size: 21px; font-weight: 700; background: rgba(255,255,255,0.13); border-radius: 4px; } .step button:disabled { opacity: 0.3; }

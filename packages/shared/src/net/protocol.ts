@@ -1,4 +1,5 @@
 import { LIVERIES } from '../liveries';
+import { DIFFICULTIES, type Difficulty } from '../bots';
 /**
  * Protocolo de red.
  * - Mensajes de control en JSON (texto): entrada a la sala, altas/bajas, reloj.
@@ -6,7 +7,7 @@ import { LIVERIES } from '../liveries';
  *   cual al resto de la sala, cambiando solo el byte del identificador.
  */
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 export const STATE_RATE_HZ = 30;
 export const MAX_PLAYERS = 8;
 export const ROOM_CODE_RE = /^[A-Z]{5}$/;
@@ -24,6 +25,7 @@ export interface PlayerInfo {
   connected: boolean;
   /** Corre la carrera en curso (quien entra a mitad espera como espectador). */
   racing: boolean;
+  bot: boolean;
 }
 
 /** Ayudas que el anfitrión permite; las prohibidas se apagan durante la carrera. */
@@ -33,9 +35,13 @@ export interface RaceOptions {
   laps: number;
   collisions: boolean;
   aids: AidRules;
+  /** Bots pedidos; con los jugadores, nunca más de 10 coches. */
+  bots: number;
+  difficulty: Difficulty;
 }
+export const MAX_BOTS = 9;
 export const MAX_LAPS = 30;
-export const DEFAULT_OPTIONS: RaceOptions = { laps: 5, collisions: true, aids: { abs: true, tc: true, esc: true, autoShift: true, line: true } };
+export const DEFAULT_OPTIONS: RaceOptions = { laps: 5, collisions: true, aids: { abs: true, tc: true, esc: true, autoShift: true, line: true }, bots: 0, difficulty: 'media' };
 
 /** Sala de espera → semáforo y carrera → resultados → sala de espera. */
 export type RoomPhase = 'lobby' | 'race' | 'results';
@@ -79,6 +85,9 @@ export interface RoomState {
   results: ResultRow[] | null;
 }
 
+/** Coche que pasa a otras manos: su último estado visto y el interno (neumáticos, discos). */
+export interface Handover { id: number; state: CarState | null; full: number[] | null }
+
 export interface ChatLine { id: number; name: string; color: number; text: string }
 
 export type ClientMsg =
@@ -88,6 +97,8 @@ export type ClientMsg =
   | { t: 'ready'; on: boolean }
   | { t: 'options'; options: RaceOptions }
   | { t: 'chat'; text: string }
+  /** Una vez por segundo: estado interno de los coches que simula este equipo. */
+  | { t: 'full'; cars: { id: number; data: number[] }[] }
   /** Solo el anfitrión: empezar la carrera, terminarla ya, o volver a la sala. */
   | { t: 'start' } | { t: 'finish' } | { t: 'lobby' }
   /** Sale a propósito: libera su sitio sin esperar los 30 s. */
@@ -96,8 +107,10 @@ export type ClientMsg =
 export type ErrorReason = 'full' | 'bad_room' | 'bad_version' | 'replaced';
 
 export type ServerMsg =
-  /** `resume`: último estado conocido del coche al reconectar en carrera [x, z, giro]. */
-  | { t: 'welcome'; id: number; token: string; state: RoomState; chat: ChatLine[]; serverTime: number; resume: [number, number, number] | null }
+  /** `resume`: el coche con el que se vuelve a la carrera; `driven`: lo ha llevado un bot mientras tanto. */
+  | { t: 'welcome'; id: number; token: string; state: RoomState; chat: ChatLine[]; serverTime: number; resume: (Handover & { driven: boolean }) | null }
+  /** Para el anfitrión: coches que tiene que conducir desde ahora. */
+  | { t: 'takeover'; cars: Handover[] }
   | { t: 'room'; state: RoomState }
   | { t: 'chat'; line: ChatLine }
   | { t: 'standings'; rows: Standing[] }
@@ -209,7 +222,8 @@ function parseOptions(v: unknown): RaceOptions | null {
   if (!a || typeof a !== 'object') return null;
   const aids = {} as AidRules;
   for (const k of ['abs', 'tc', 'esc', 'autoShift', 'line'] as const) { if (typeof a[k] !== 'boolean') return null; aids[k] = a[k]; }
-  return { laps: o.laps, collisions: o.collisions, aids };
+  if (!Number.isInteger(o.bots) || o.bots < 0 || o.bots > MAX_BOTS || !Object.hasOwn(DIFFICULTIES, String(o.difficulty))) return null;
+  return { laps: o.laps, collisions: o.collisions, aids, bots: o.bots, difficulty: o.difficulty };
 }
 
 /** Valida un mensaje JSON de cliente (el servidor no se fía de nada). */
@@ -229,6 +243,11 @@ export function parseClientMsg(text: string): ClientMsg | null {
     case 'chat': {
       const c = typeof o.text === 'string' ? o.text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200) : '';
       return c ? { t: 'chat', text: c } : null;
+    }
+    case 'full': {
+      if (!Array.isArray(o.cars) || o.cars.length > 10) return null;
+      const cars = o.cars as { id: number; data: number[] }[];
+      return cars.every((c) => c && Number.isInteger(c.id) && Array.isArray(c.data) && c.data.length === 13 && c.data.every((x) => typeof x === 'number' && Number.isFinite(x))) ? { t: 'full', cars } : null;
     }
     case 'start': case 'finish': case 'lobby': case 'bye': return { t: o.t };
   }

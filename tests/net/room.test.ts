@@ -12,7 +12,7 @@ afterAll(() => server.close());
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 class Client {
-  ws!: WebSocket; id = 0; token = ''; state!: RoomState; rows: Standing[] = []; chat: string[] = []; resume: unknown = null; error = '';
+  ws!: WebSocket; id = 0; token = ''; state!: RoomState; rows: Standing[] = []; chat: string[] = []; resume: any = null; takeover: number[] = []; cars: any[] = []; error = '';
   private timer: ReturnType<typeof setInterval> | null = null;
   constructor(readonly name: string) {}
   async join(token: string | null = null) {
@@ -22,6 +22,7 @@ class Client {
       if (bin) return;
       const m = JSON.parse(d.toString()) as ServerMsg;
       if (m.t === 'welcome') { this.id = m.id; this.token = m.token; this.state = m.state; this.resume = m.resume; }
+      if (m.t === 'takeover') { this.cars = m.cars; this.takeover = m.cars.map((c) => c.id); }
       if (m.t === 'room') this.state = m.state;
       if (m.t === 'standings') this.rows = m.rows;
       if (m.t === 'chat') this.chat.push(`${m.line.name}: ${m.line.text}`);
@@ -99,3 +100,34 @@ test('de la sala a los resultados, con reconexión y relevo de anfitrión', asyn
   await sleep(2200);
   expect(server.rooms.size).toBe(0);
 }, 120000);
+
+test('bots: relleno hasta 10 coches, solo los mueve el anfitrión, y relevo con el coche del ausente', async () => {
+  const [ana, bea] = ['Ana', 'Bea'].map((n) => new Client(n));
+  await ana.join(); await bea.join();
+  ana.send({ t: 'options', options: { ...DEFAULT_OPTIONS, laps: 1, bots: 9, difficulty: 'dificil' } });
+  await until(() => bea.state.options.bots === 9);
+  const bots = bea.state.players.filter((p) => p.bot);
+  expect(bots.length).toBe(8); // 2 jugadores + 8 bots = 10
+  expect(new Set(bea.state.players.map((p) => p.livery)).size).toBe(10);
+  bea.send({ t: 'ready', on: true }); await until(() => ana.state.players.some((p) => p.ready && !p.bot));
+  ana.send({ t: 'start' }); await until(() => bea.state.phase === 'race');
+  expect(new Set(bea.state.players.map((p) => p.slot)).size).toBe(10);
+  const move = (c: Client, id: number, x: number) => { const s = newCarState(); s.id = id; s.time = Date.now(); s.px = x; c.ws.send(Buffer.from(encodeState(s))); };
+  const full = Array.from({ length: 13 }, (_, i) => i);
+  ana.send({ t: 'full', cars: [{ id: bots[0].id, data: full }, { id: bea.id, data: full }] });
+  move(ana, bots[0].id, 111); move(ana, 0, 222); await sleep(80);
+  move(bea, bots[0].id, 999); move(bea, ana.id, 999); await sleep(80); // no es la anfitriona: se ignora
+  ana.ws.terminate();
+  await until(() => bea.takeover.length === 9);
+  expect(bea.state.hostId).toBe(bea.id);
+  expect([...bea.takeover].sort()).toEqual([...bots.map((b) => b.id), ana.id].sort());
+  const car = (id: number) => bea.cars.find((c) => c.id === id);
+  expect(car(bots[0].id).state.px).toBe(111); expect(car(bots[0].id).full).toEqual(full);
+  expect(car(ana.id).state.px).toBe(222); expect(car(ana.id).full).toBeNull();
+  // Bea conduce el coche de Ana; al volver, Ana lo recupera donde está
+  move(bea, ana.id, 333); await sleep(80);
+  await ana.join(ana.token);
+  expect(ana.resume).toMatchObject({ driven: true, state: { px: 333 } });
+  expect(ana.takeover).toEqual([]); // la anfitriona sigue siendo Bea
+  for (const c of [ana, bea]) { c.send({ t: 'bye' }); await sleep(50); c.ws.close(); }
+}, 40000);

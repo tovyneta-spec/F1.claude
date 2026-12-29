@@ -64,7 +64,7 @@ export class RaceHud {
       r.dataset.i = String(i);
       r.style.transform = `translateY(calc(${i * ROW} * var(--u)))`;
       r.classList.toggle('me', s.id === n.myId);
-      r.classList.toggle('out', s.status === 'out' || !p.connected);
+      r.classList.toggle('out', s.status === 'out');
       r.firstElementChild!.textContent = String(i + 1);
       r.lastElementChild!.textContent = gapText(s, i, p.connected);
     });
@@ -74,7 +74,7 @@ export class RaceHud {
 
 function gapText(s: Standing, i: number, connected: boolean): string {
   if (s.status === 'out') return 'Retirado';
-  if (!connected) return 'Sin conexión';
+  if (!connected && s.status === 'run') return 'Bot al volante';
   if (s.status === 'finished' && i === 0) return 'Meta';
   if (i === 0) return 'Líder';
   if (s.lapsDown > 0) return `+${s.lapsDown} V`;

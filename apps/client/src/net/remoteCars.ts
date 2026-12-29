@@ -4,7 +4,7 @@ import { V3, type Quat, newRemoteSample, LIVERIES, COMPOUNDS, FLAG_COMPOUND_SHIF
 import { CarModel, type CarVisual } from '../render/car/carModel';
 import type { NetClient } from './netClient';
 
-interface Remote {
+export interface Remote {
   info: PlayerInfo;
   view: CarModel;
   /** Recolocaciones vistas y hora local de la última (luz trasera intermitente). */
@@ -51,8 +51,18 @@ export class RemoteCars {
   }
   clearAll() { for (const r of this.remotes.values()) { r.valid = false; r.view.root.visible = false; } this.net.buffers.clear(); }
 
-  /** ¿Se dibuja y cuenta en pista? (en carrera, solo quien corre y sigue conectado). */
-  private onTrack(info: PlayerInfo) { return info.connected && (this.net.state?.phase !== 'race' || info.racing); }
+  /** ¿Se dibuja y cuenta en pista? En carrera, solo quien corre; un ausente, mientras lo lleve un bot. */
+  private onTrack(info: PlayerInfo) {
+    if (this.net.state?.phase === 'race' && !info.racing) return false;
+    return info.connected || this.net.clock.now() - (this.net.buffers.get(info.id)?.latest()?.time ?? 0) < 1500;
+  }
+
+  /** Pose de un rival en el instante `t` de la física (lo dibujado es del fotograma anterior). */
+  poseAt(r: Remote, t: number): { pos: V3; quat: Quat; vel: V3 } {
+    const dt = Math.max(-0.1, Math.min(0.1, (t - r.renderTime) / 1000));
+    return { pos: r.sample.pos.clone().addScaled(r.sample.vel, dt), quat: r.sample.quat, vel: r.sample.vel };
+  }
+  latency(id: number) { return this.net.buffers.get(id)?.meanAge() ?? 100; }
 
   /** Rebufo y aire sucio de los coches de delante. */
   aero(car: Vehicle): AeroEnv {
@@ -106,8 +116,7 @@ export class RemoteCars {
     if (this.net.state?.options.collisions === false) return 0;
     for (const [id, r] of this.remotes) {
       if (!r.valid) continue;
-      const lat = this.net.buffers.get(id)?.meanAge() ?? 100;
-      if (r.contact.apply(car, r.sample, car.cfg.mass, dt, now, lat)) hits++;
+      if (r.contact.apply(car, this.poseAt(r, now), car.cfg.mass, dt, now, this.latency(id))) hits++;
     }
     return hits;
   }

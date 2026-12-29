@@ -21,7 +21,7 @@ export interface ServerOptions {
 }
 
 /** Sin respuesta a dos latidos seguidos, la conexión se da por perdida. */
-const HEARTBEAT_MS = 4000;
+const HEARTBEAT_MS = 2500;
 
 interface Session extends Conn {
   ws: WebSocket;
@@ -54,6 +54,7 @@ export function createGameServer(opts: ServerOptions) {
     zoneIdeal: cutZoneIdealTimes(track, computeSpeedProfile(track, carConfig, 0.92, line), line.ds),
     reconnectMs: opts.reconnectMs ?? 30000,
     gridMs: opts.gridMs ?? 4000,
+    random: Math.random,
   };
 
   const httpServer = http.createServer((req, res) => {
@@ -94,14 +95,13 @@ export function createGameServer(opts: ServerOptions) {
   }
 
   function handle(p: Session, data: RawData, binary: boolean): void {
-    // Máximo por segundo y jugador: 60 estados y 30 mensajes
+    // Máximo por segundo y jugador: 60 estados por coche (el anfitrión lleva hasta 10 más) y 30 mensajes
     const t = now();
     if (t - p.window > 1000) { p.window = t; p.states = p.msgs = 0; }
     if (binary) {
       const buf = Buffer.isBuffer(data) ? data : Buffer.concat(data as Buffer[]);
-      if (!p.room || !p.member || buf.length !== STATE_BYTES || buf[0] !== MSG_STATE || ++p.states > 60) return;
+      if (!p.room || !p.member || buf.length !== STATE_BYTES || buf[0] !== MSG_STATE || ++p.states > 60 * 11) return;
       const out = Buffer.from(buf);
-      out[1] = p.member.id;
       const s = decodeState(out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer);
       if (s) p.room.carState(p.member, s, out);
       return;

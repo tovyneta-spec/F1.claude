@@ -1,7 +1,7 @@
 import {
   SnapshotBuffer, decodeState, encodeState, newCarState, FLAG_TELEPORT_MASK, FLAG_COMPOUND_SHIFT, COMPOUNDS,
   PROTOCOL_VERSION, STATE_RATE_HZ, STATE_BYTES, type PlayerInfo, type ServerMsg, type CarState,
-  type ChatLine, type ClientMsg, type RoomState, type Standing,
+  type ChatLine, type ClientMsg, type Handover, type RoomState, type Standing,
 } from '@v10/shared';
 import type { Vehicle } from '@v10/physics';
 import type { WorkerIn, WorkerOut } from './workerProtocol';
@@ -35,7 +35,10 @@ export class NetClient {
   readonly players = new Map<number, PlayerInfo>();
   readonly buffers = new Map<number, SnapshotBuffer>();
   /** Entrada en la sala. `again`: es una reconexión sin haber recargado la página. */
-  onWelcome: ((resume: [number, number, number] | null, again: boolean) => void) | null = null;
+  onWelcome: ((resume: Extract<ServerMsg, { t: 'welcome' }>['resume'], again: boolean) => void) | null = null;
+  /** Este equipo pasa a conducir estos coches (bots y ausentes). */
+  onTakeover: ((cars: Handover[]) => void) | null = null;
+  onTick: (() => void) | null = null;
   onJoin: ((p: PlayerInfo) => void) | null = null;
   onLeave: ((p: PlayerInfo) => void) | null = null;
   /** Ha cambiado la sala (jugadores, opciones, fase). */
@@ -49,10 +52,8 @@ export class NetClient {
   bytesIn = 0;
 
   private readonly worker: Worker;
-  private readonly tx: CarState = newCarState();
   private readonly rx: CarState = newCarState();
   private readonly txBuf = new ArrayBuffer(STATE_BYTES);
-  private lastSend = -Infinity;
   private teleports = 0;
 
   private readonly url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
@@ -95,6 +96,7 @@ export class NetClient {
         break;
       }
       case 'clock': this.clock.offset = m.offset; this.clock.rtt = m.rtt; this.clock.synced = m.synced; break;
+      case 'tick': this.onTick?.(); break;
       case 'msg': this.handle(m.data, m.at); break;
       case 'state': this.handle(m.data, m.at); break;
     }
@@ -106,9 +108,7 @@ export class NetClient {
       this.bytesIn += data.byteLength;
       const s = decodeState(data, this.rx);
       if (!s || s.id === this.myId) return;
-      let b = this.buffers.get(s.id);
-      if (!b) { b = new SnapshotBuffer(); this.buffers.set(s.id, b); }
-      b.push(s, at + this.clock.offset);
+      this.bufferOf(s.id).push(s, at + this.clock.offset);
       return;
     }
     this.bytesIn += data.length;
@@ -128,6 +128,7 @@ export class NetClient {
       }
       case 'room': this.apply(m.state); break;
       case 'chat': this.chat.push(m.line); if (this.chat.length > 50) this.chat.shift(); this.onChat?.(m.line); break;
+      case 'takeover': this.onTakeover?.(m.cars); break;
       case 'standings': this.standings = m.rows; break;
       case 'error':
         this.error = { replaced: 'Has abierto esta sala en otra pestaña', full: 'La sala está llena (8 jugadores)', bad_room: 'Código de sala no válido', bad_version: 'Versión distinta: recarga la página' }[m.reason];
@@ -154,14 +155,23 @@ export class NetClient {
   }
 
   /** El coche se ha recolocado (volver a pista, parrilla): los rivales deben saltar, no deslizarse. */
-  markTeleport() { this.teleports = (this.teleports + 1) & FLAG_TELEPORT_MASK; this.lastSend = -Infinity; }
+  markTeleport() { this.teleports = (this.teleports + 1) & FLAG_TELEPORT_MASK; const x = this.tx.get(0); if (x) x.lastSend = -Infinity; }
 
-  /** Envía el estado del coche (como mucho a 30 Hz). `time` en reloj del servidor. */
-  maybeSendState(car: Vehicle, time: number): void {
-    if (this.status !== 'online' || !this.clock.synced) return;
-    if (time - this.lastSend < 1000 / STATE_RATE_HZ - 0.5) return;
-    this.lastSend = time;
-    const s = this.tx;
+  private readonly tx = new Map<number, { s: CarState; lastSend: number }>();
+
+  /**
+   * Envía el estado de un coche (como mucho a 30 Hz). `time` en reloj del servidor.
+   * `id` 0: el propio. Los que conduce este equipo como anfitrión (bots y ausentes)
+   * llevan el suyo, y se dibujan aquí por el mismo camino que los de los demás.
+   */
+  sendCar(car: Vehicle, time: number, id = 0, teleports = this.teleports): void {
+    if (!this.clock.synced) return;
+    let x = this.tx.get(id);
+    if (!x) this.tx.set(id, (x = { s: newCarState(), lastSend: -Infinity }));
+    if (time > x.lastSend && time - x.lastSend < 1000 / STATE_RATE_HZ - 0.5) return;
+    x.lastSend = time;
+    const s = x.s;
+    s.id = id;
     s.seq = (s.seq + 1) & 0xffff;
     s.time = time;
     s.px = car.pos.x; s.py = car.pos.y; s.pz = car.pos.z;
@@ -170,10 +180,20 @@ export class NetClient {
     s.wx = car.angVel.x; s.wy = car.angVel.y; s.wz = car.angVel.z;
     s.steer = car.telemetry.steer; s.rpm = car.telemetry.rpm; s.gear = car.gear;
     s.throttle = car.telemetry.throttleEff; s.brake = car.telemetry.brake; s.drs = car.drsPos;
-    s.flags = this.teleports | (Math.max(0, COMPOUNDS.indexOf(car.compound)) << FLAG_COMPOUND_SHIFT);
+    s.flags = (teleports & FLAG_TELEPORT_MASK) | (Math.max(0, COMPOUNDS.indexOf(car.compound)) << FLAG_COMPOUND_SHIFT);
     for (let k = 0; k < 4; k++) { const w = car.wheels[k]; s.comp[k] = w.contact ? w.compression : 0; s.disc[k] = w.discTemp; }
-    this.send(encodeState(s, this.txBuf.slice(0)));
+    if (id) this.bufferOf(id).push(s, this.clock.now());
+    if (this.status === 'online') this.send(encodeState(s, this.txBuf.slice(0)));
   }
+
+  private bufferOf(id: number) {
+    let b = this.buffers.get(id);
+    if (!b) { b = new SnapshotBuffer(); this.buffers.set(id, b); }
+    return b;
+  }
+
+  /** Con la pestaña oculta el navegador deja de dibujar: el hilo de red marca el paso para que la carrera siga. */
+  background(on: boolean) { this.post({ type: 'tick', on }); }
 
   close() { this.post({ type: 'close' }); }
 }

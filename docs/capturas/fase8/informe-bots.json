@@ -1,0 +1,73 @@
+{
+  "relevo_saltos_m": [
+    0.7662238642125456,
+    0.46821522039051106,
+    0.437396681853314,
+    0.4133367022643079,
+    0.3881483746276223
+  ],
+  "resultado": [
+    [
+      "Mei Arakawa",
+      98.5,
+      0
+    ],
+    [
+      "Zoe Ferrán",
+      99.4,
+      0
+    ],
+    [
+      "Tadeo Rulfi",
+      101.9,
+      0
+    ],
+    [
+      "Dario Vexler",
+      103.5,
+      0
+    ],
+    [
+      "Otto Lindqvist",
+      107.5,
+      0
+    ],
+    [
+      "Kaia Brandt",
+      108.6,
+      0
+    ],
+    [
+      "Bruno Salcedo",
+      109.1,
+      0
+    ],
+    [
+      "Ximena Cor",
+      113,
+      0
+    ],
+    [
+      "Bea",
+      118,
+      0
+    ],
+    [
+      "Ana",
+      126.1,
+      0
+    ]
+  ],
+  "errores": [],
+  "servidor": [
+    "V10 Club · servidor en http://localhost:8795 (WebSocket en /ws)",
+    "simulador de red: 50 ms ± 10 ms, 2 % retrasados +200 ms (en cada sentido)",
+    "10:09:32 sala BOTSS: entra Ana (#1), 1 jugadores",
+    "10:09:39 sala BOTSS: entra Bea (#2), 2 jugadores",
+    "10:09:49 sala BOTSS: carrera a 1 vueltas con 10 pilotos (8 bots)",
+    "10:10:26 sala BOTSS: Ana pierde la conexión",
+    "10:10:26 sala BOTSS: Bea es el anfitrión",
+    "10:10:36 sala BOTSS: vuelve Ana",
+    "10:12:09 sala BOTSS: resultado 1. Mei Arakawa, 2. Zoe Ferrán, 3. Tadeo Rulfi, 4. Dario Vexler, 5. Otto Lindqvist, 6. Kaia Brandt, 7. Bruno Salcedo, 8. Ximena Cor, 9. Bea, 10. Ana"
+  ]
+}

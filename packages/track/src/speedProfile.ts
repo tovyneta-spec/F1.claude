@@ -7,9 +7,10 @@ import type { RacingLineData } from './racingLine';
  * Perfil de velocidad sobre una trazada (la ideal si se pasa `line`, si no el eje) a partir de la
  * capacidad del coche: diagrama g-g con carga aerodinámica y potencia. Pasada
  * hacia delante (aceleración) y hacia atrás (frenada). Lo usan la línea de
- * frenada con color y, más adelante, los bots.
+ * frenada con color y los bots (sin la pasada de aceleración, `accelLimit = false`:
+ * así van a fondo en las rectas y el perfil solo les dice cuándo frenar).
  */
-export function computeSpeedProfile(track: Track, cfg: CarConfig, gripFactor = 0.92, line?: RacingLineData): Float64Array {
+export function computeSpeedProfile(track: Track, cfg: CarConfig, gripFactor = 0.92, line?: RacingLineData, accelLimit = true): Float64Array {
   const n = track.n;
   const curv = line ? line.curvature : track.curvature;
   const m = cfg.mass;
@@ -32,7 +33,7 @@ export function computeSpeedProfile(track: Track, cfg: CarConfig, gripFactor = 0
   const ds = line ? (i: number) => line.ds[i] : (i: number) => { const j = (i + 1) % n; const d = track.s[j] - track.s[i]; return d > 0 ? d : track.length - track.s[i]; };
   // Dos vueltas para resolver el cierre del circuito
   for (let lap = 0; lap < 2; lap++) {
-    for (let c = 0; c < n; c++) {
+    if (accelLimit) for (let c = 0; c < n; c++) {
       const i = c, j = (c + 1) % n;
       const vi = v[i];
       const aLat = vi * vi * Math.abs(curv[i]);

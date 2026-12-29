@@ -20,6 +20,7 @@ let pingTimer: ReturnType<typeof setTimeout> | null = null;
 /** Sin respuesta en este tiempo, la conexión se da por muerta (wifi caída, portátil dormido…). */
 const DEAD_MS = 6000;
 let lastRx = 0;
+let ticker: ReturnType<typeof setInterval> | null = null;
 
 function ping() {
   if (localNow() - lastRx > DEAD_MS) { drop(); return; }
@@ -66,6 +67,9 @@ self.onmessage = (ev: MessageEvent<WorkerIn>) => {
     ws.onopen = () => { post({ type: 'open' }); lastRx = localNow(); ping(); };
     ws.onmessage = (e) => { lastRx = localNow(); inq!.push({ data: e.data as string | ArrayBuffer, at: lastRx }); };
     ws.onclose = drop;
+  } else if (m.type === 'tick') {
+    if (ticker) clearInterval(ticker);
+    ticker = m.on ? setInterval(() => post({ type: 'tick' }), 33) : null;
   } else if (m.type === 'send') {
     outq?.push(m.data);
   } else if (m.type === 'close') {

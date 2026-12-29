@@ -70,8 +70,11 @@ describe('servidor de juego', () => {
 
     // A envía 90 estados a 30 Hz; B los recibe todos, en orden y con el id de A
     const s = newCarState();
+    s.id = 99; s.time = Date.now();
+    a.ws.send(Buffer.from(encodeState(s))); // mover un coche ajeno: se descarta
+    s.id = 0; // el propio: el id lo pone el servidor
     for (let i = 0; i < 90; i++) {
-      s.seq = i; s.time = Date.now(); s.id = 99; // el id lo pone el servidor
+      s.seq = i; s.time = Date.now();
       a.ws.send(Buffer.from(encodeState(s)));
       await new Promise((r) => setTimeout(r, 1000 / 30));
     }

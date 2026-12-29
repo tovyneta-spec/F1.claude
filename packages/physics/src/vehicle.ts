@@ -224,6 +224,25 @@ export class Vehicle {
     this.tcFactor = 1;
   }
 
+  /**
+   * Toma el coche tal como iba en otro equipo: pose y velocidades exactas, y el
+   * estado interno que no se ve (`internals`) si se conoce.
+   */
+  adopt(p: { pos: V3; quat: Quat; vel: V3; angVel: V3 }, surface: Surface, internals?: number[] | null): void {
+    const f = p.quat.rotate(new V3(0, 0, 1));
+    this.reset(p.pos.x, p.pos.z, Math.atan2(f.x, f.z), surface, Math.max(0, p.vel.dot(f)));
+    this.pos.copy(p.pos); this.quat.copy(p.quat); this.vel.copy(p.vel); this.angVel.copy(p.angVel);
+    this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat); this.prevVel.copy(this.vel);
+    if (internals?.length !== 13) return;
+    this.compound = (['soft', 'medium', 'hard'] as const)[internals[0]] ?? 'medium';
+    this.wheels.forEach((w, k) => { w.wear = internals[1 + k]; w.temp = internals[5 + k]; w.discTemp = internals[9 + k]; });
+  }
+  /** Compuesto, desgaste, temperatura de neumáticos y de discos. */
+  internals(): number[] {
+    const r = (v: number, d: number) => Math.round(v * d) / d;
+    return [['soft', 'medium', 'hard'].indexOf(this.compound), ...this.wheels.map((w) => r(w.wear, 1e5)), ...this.wheels.map((w) => r(w.temp, 10)), ...this.wheels.map((w) => r(w.discTemp, 1))];
+  }
+
   setTyreTemp(t: number): void { for (const w of this.wheels) w.temp = t; }
 
   private bestGearFor(speed: number): number {
@@ -482,6 +501,9 @@ export class Vehicle {
     wb.y += ((tb.y - gy) / Iy) * dt;
     wb.z += ((tb.z - gz) / Iz) * dt;
     this.angVel.copy(this.quat.rotate(wb));
+    // El término giroscópico explícito diverge si algo hace girar el coche como una peonza
+    const spin = this.angVel.len();
+    if (spin > 25) this.angVel.scale(25 / spin);
     this.pos.addScaled(this.vel, dt);
     this.quat.integrate(this.angVel, dt);
 

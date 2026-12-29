@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Vehicle, KeyboardFilter, type VehicleInput } from '@v10/physics';
 import { V3, Quat } from '@v10/shared';
 import { createSierra, createTestTrack, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, gridSpot, type Projection } from '@v10/track';
+import { BotField, botProfile, STAND_IN, type Outsider } from '@v10/ai';
 import { carConfig } from '../../../config/car.config';
 import { Input } from './core/input';
 import { DENSITY, RES_SCALE, Environment, type Quality } from './render/environment';
@@ -206,6 +207,8 @@ const serverNow = () => net!.clock.now();
 const racing = () => net?.state?.phase === 'race' && !!net.me?.racing;
 /** Coche retenido: en una sala solo se conduce desde que se apaga el semáforo (no hay salidas en falso). */
 const held = () => !!net && !coolDown && !(racing() && serverNow() >= net.state!.start!.offAt);
+/** Bots (y coches de quien ha perdido la conexión): los simula el equipo del anfitrión. */
+const field = net ? new BotField(track, idealLine, carConfig) : null;
 const cooler = net ? new AutoPilot(track, profile, 0.6, idealLine.offset) : null;
 let watching = false;
 let lapSeen = 0;
@@ -220,9 +223,9 @@ function setWatching(on: boolean) {
   rig.set(on ? 'tv' : settings.camera);
 }
 
-if (net && remotes && lobby) {
+if (net && remotes && lobby && field) {
   net.onJoin = (p) => { remotes.add(p); if (p.id !== net.myId && net.state?.phase === 'race') hud.toast(`${p.name} ha entrado`, 1800); };
-  net.onLeave = (p) => { remotes.remove(p.id); if (p.id !== net.myId) hud.toast(`${p.name} ha salido`, 1800); };
+  net.onLeave = (p) => { remotes.remove(p.id); field.remove(p.id); if (p.id !== net.myId && !p.bot) hud.toast(`${p.name} ha salido`, 1800); };
   net.onChat = () => lobby.chat(net.chat);
   net.onState = (st: RoomState, prev) => {
     for (const p of st.players) {
@@ -235,11 +238,15 @@ if (net && remotes && lobby) {
     if (me) setLivery(me.livery);
     // Carrera nueva, o vuelta a la sala: a la parrilla
     const newRace = st.phase === 'race' && prev?.start?.offAt !== st.start!.offAt;
+    if (st.phase !== 'race' || !net.isHost) field.clear();
+    for (const id of field.bots.keys()) { const p = net.players.get(id); if (p && !p.bot && p.connected) field.remove(id); } // ha vuelto
     if (newRace || (st.phase === 'lobby' && (prev?.phase !== 'lobby' || prev.players.find((x) => x.id === net.myId)?.slot !== me?.slot))) {
       coolDown = false; lapSeen = 0; drsGranted = false; drsArmed = false;
       if (me) placeOnGrid(me.slot);
       remotes.clearAll();
       if (newRace && pause.visible) pause.toggle();
+      // Con `prev` nulo acabo de entrar: si me tocan los bots, el servidor me los pasa
+      if (newRace && prev && net.isHost) for (const p of st.players) if (p.bot) { const g = gridSpot(track, p.slot); field.add(p.id, botProfile(p.livery), st.options.difficulty, { x: g.pos.x, z: g.pos.z, yaw: g.yaw }); }
     }
     setWatching(st.phase === 'race' && !me?.racing);
     carView.root.visible = !watching;
@@ -249,9 +256,32 @@ if (net && remotes && lobby) {
   };
   net.onWelcome = (resume, again) => {
     lobby.chat(net.chat);
-    // Tras recargar la página, el coche sigue donde estaba; si solo se cortó la red, ya está en su sitio
-    if (resume && !again) { toPlace(...resume); hud.toast('De vuelta en la carrera', 2400); }
+    // El coche está donde lo ha dejado el bot (o la página recargada); si nadie lo llevó, ya está en su sitio
+    if (resume?.state && (resume.driven || !again)) {
+      const s = resume.state, dt = Math.max(0, Math.min(0.3, (serverNow() - s.time) / 1000)), vel = new V3(s.vx, s.vy, s.vz);
+      car.adopt({ pos: new V3(s.px, s.py, s.pz).addScaled(vel, dt), quat: new Quat(s.qx, s.qy, s.qz, s.qw), vel, angVel: new V3(s.wx, s.wy, s.wz) }, track, resume.full);
+      net.markTeleport();
+      keyboard.reset(); timer.abort(); rig.set(rig.mode);
+      hud.toast('De vuelta: el coche es tuyo', 2400);
+    }
   };
+  net.onTakeover = (cars) => {
+    for (const c of cars) {
+      const p = net.players.get(c.id);
+      if (!p || field.bots.has(c.id)) continue;
+      const who = p.bot ? botProfile(p.livery) : STAND_IN, diff = p.bot ? net.state!.options.difficulty : 'media';
+      const lap = net.standings.find((r) => r.id === c.id)?.lap ?? 0, seen = remotes.remotes.get(c.id), s = c.state;
+      // Mejor lo que se está viendo (ya predicho hasta ahora) que el último estado recibido
+      const pose = seen?.valid ? { pos: seen.sample.pos.clone(), quat: seen.sample.quat.clone(), vel: seen.sample.vel.clone(), angVel: seen.sample.angVel.clone() }
+        : s && { pos: new V3(s.px, s.py, s.pz), quat: new Quat(s.qx, s.qy, s.qz, s.qw), vel: new V3(s.vx, s.vy, s.vz), angVel: new V3(s.wx, s.wy, s.wz) };
+      const g = gridSpot(track, p.slot);
+      const b = field.add(c.id, who, diff, pose ? { pose, internals: c.full } : { x: g.pos.x, z: g.pos.z, yaw: g.yaw }, lap);
+      b.teleports = (s?.flags ?? 0) & 3;
+    }
+  };
+  // Con la pestaña oculta la carrera sigue: el hilo de red marca el paso
+  net.onTick = () => { if (document.hidden) advance(false); };
+  document.addEventListener('visibilitychange', () => net.background(document.hidden));
 }
 
 /** Una vez por fotograma: semáforo, avisos, bandera amarilla y llegada. */
@@ -264,6 +294,7 @@ function raceFrame(now: number) {
   const lit = t < lightsAt || t >= offAt ? 0 : Math.min(5, Math.floor((t - lightsAt) / 1000) + 1);
   raceHud.lights(t < offAt + 900 ? lit : null);
   facilities.setStartLights(lit);
+  for (const r of net.standings) if (r.status === 'finished') field!.bots.get(r.id)?.driver.coolDown();
   const mine = net.standings.find((r) => r.id === net.myId);
   if (mine && mine.lap !== lapSeen && mine.status === 'run') {
     if (mine.lap === st.options.laps && st.options.laps > 1) hud.toast('Última vuelta', 3500, 'record');
@@ -277,7 +308,7 @@ function raceFrame(now: number) {
   }
   // Bandera amarilla: coche casi parado en los próximos 450 m
   let slow = false;
-  if (t > offAt + 12000 && !watching) for (const r of remotes.remotes.values()) if (r.valid && Math.hypot(r.sample.vel.x, r.sample.vel.z) < 14 && ahead(r.sample.pos) < 450) slow = true;
+  if (t > offAt + 12000 && !watching) for (const [id, r] of remotes.remotes) if (r.valid && net.standings.find((x) => x.id === id)?.status === 'run' && Math.hypot(r.sample.vel.x, r.sample.vel.z) < 14 && ahead(r.sample.pos) < 450) slow = true;
   raceHud.yellow(slow);
 }
 /** Metros por delante de tu coche, siguiendo la pista. */
@@ -313,6 +344,16 @@ function watched(now: number) {
 // Registro para la prueba E2E de red (?rec=1)
 const rec = params.get('rec') ? { own: [] as number[][], seen: [] as number[][] } : null;
 
+let lastFull = 0;
+/** Un paso de los coches que lleva este equipo como anfitrión. */
+function stepBots(t: number) {
+  const others: Outsider[] = [];
+  if (racing()) others.push({ id: net!.myId, pos: car.pos, quat: car.quat, vel: car.vel, latencyMs: 0 });
+  for (const [id, r] of remotes!.remotes) if (r.valid && !field!.bots.has(id)) others.push({ id, ...remotes!.poseAt(r, t), latencyMs: Math.max(1, remotes!.latency(id)) });
+  field!.step(DT, (t - net!.state!.start!.offAt) / 1000, t, others, net!.state!.options.collisions);
+  for (const b of field!.bots.values()) net!.sendCar(b.car, t, b.id, b.teleports);
+}
+
 let aero: ReturnType<RemoteCars['aero']> | undefined;
 /** Espectador sin coche en pista (ha entrado con la carrera empezada). */
 const watchingOnly = () => watching && !coolDown;
@@ -342,9 +383,10 @@ function physicsStep(stepServerTime: number) {
   remotes?.applyContacts(car, DT, stepServerTime);
   car.step(DT, vin, track, aero);
   if (net && !watchingOnly()) {
-    net.maybeSendState(car, stepServerTime);
+    net.sendCar(car, stepServerTime);
     if (rec && net.clock.synced) rec.own.push([stepServerTime, car.pos.x, car.pos.y, car.pos.z]);
   }
+  if (field?.bots.size) stepBots(stepServerTime);
   simTime += DT;
   // Límites de pista: las cuatro ruedas fuera de las líneas blancas
   let out = 0;
@@ -419,6 +461,11 @@ if (lobby) lobby.onProfile = (name, l) => { if (scripted) return; localStorage.s
 
 function frame() {
   requestAnimationFrame(frame);
+  advance(true);
+}
+
+/** Un avance del juego; `draw` falso: solo la simulación (pestaña oculta). */
+function advance(draw: boolean) {
   // Un solo reloj (performance.now) para la física y su hora de servidor; la marca
   // de requestAnimationFrame puede ir muy por detrás en un fotograma lento.
   const now = performance.now();
@@ -480,6 +527,12 @@ function frame() {
     if (rec && net.clock.synced) for (const [id, r] of remotes.remotes) if (r.valid) rec.seen.push([r.renderTime, id, r.sample.pos.x, r.sample.pos.y, r.sample.pos.z, r.sample.extrapolating ? 1 : 0, net.clock.now() - (performance.timeOrigin + performance.now())]);
   }
   raceFrame(now);
+  // Estado interno de mis coches, por si otro tiene que tomarlos
+  if (net && net.state?.phase === 'race' && (racing() || field!.bots.size) && now - lastFull > 1000) {
+    lastFull = now;
+    net.command({ t: 'full', cars: [...(racing() ? [{ id: net.myId, data: car.internals() }] : []), ...[...field!.bots.values()].map((b) => ({ id: b.id, data: b.car.internals() }))] });
+  }
+  if (!draw) return;
   const seen = watched(now);
   carView.helmet.visible = rig.mode !== 'cockpit';
   if (freeCam.pos && freeCam.target) {
@@ -521,4 +574,4 @@ function frame() {
 requestAnimationFrame(frame);
 
 // Ganchos para pruebas automáticas (capturas): ?auto=1 conduce con un piloto simple.
-(window as unknown as Record<string, unknown>).__v10 = { car, track, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, get livery() { return livery; }, get carView() { return carView; }, env };
+(window as unknown as Record<string, unknown>).__v10 = { car, track, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env };

@@ -1,4 +1,4 @@
-import { LIVERIES, MAX_LAPS, type AidRules, type ChatLine, type RaceOptions, type RoomState } from '@v10/shared';
+import { DIFFICULTIES, LIVERIES, MAX_BOTS, MAX_LAPS, type Difficulty, type AidRules, type ChatLine, type RaceOptions, type RoomState } from '@v10/shared';
 import type { NetClient } from '../net/netClient';
 import { fmtTime } from './hud';
 
@@ -28,6 +28,7 @@ export class Lobby {
           <section>
             <div class="cap">Pilotos <span class="count"></span></div>
             <div class="players"></div>
+            <div class="botlist"></div>
             <div class="cap">Tu nombre</div>
             <input class="name" maxlength="20" placeholder="Escribe tu nombre">
             <div class="cap">Tu coche <span class="team"></span></div>
@@ -36,6 +37,8 @@ export class Lobby {
           <section>
             <div class="cap">Carrera <span class="who"></span></div>
             <div class="row"><span>Vueltas</span><span class="step"><button data-laps="-1">−</button><b class="nlaps"></b><button data-laps="1">+</button></span></div>
+            <div class="row"><span>Bots</span><span class="step"><button data-bots="-1">−</button><b class="nbots"></b><button data-bots="1">+</button></span></div>
+            <div class="row"><span>Dificultad</span><button class="tog wide" data-diff></button></div>
             <div class="row"><span>Colisiones</span><button class="tog" data-opt="collisions"></button></div>
             <div class="cap">Ayudas permitidas</div>
             ${AIDS.map(([k, n]) => `<div class="row"><span>${n}</span><button class="tog" data-aid="${k}"></button></div>`).join('')}
@@ -62,6 +65,8 @@ export class Lobby {
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
     this.root.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b) => b.addEventListener('click', () => this.profile({ livery: Number(b.dataset.l) })));
     this.root.querySelectorAll<HTMLButtonElement>('[data-laps]').forEach((b) => b.addEventListener('click', () => this.option((o) => { o.laps = Math.min(MAX_LAPS, Math.max(1, o.laps + Number(b.dataset.laps))); })));
+    this.root.querySelectorAll<HTMLButtonElement>('[data-bots]').forEach((b) => b.addEventListener('click', () => this.option((o) => { o.bots = Math.min(MAX_BOTS, Math.max(0, o.bots + Number(b.dataset.bots))); })));
+    this.q('[data-diff]').addEventListener('click', () => this.option((o) => { const k = Object.keys(DIFFICULTIES) as Difficulty[]; o.difficulty = k[(k.indexOf(o.difficulty) + 1) % k.length]; }));
     this.q('[data-opt]').addEventListener('click', () => this.option((o) => { o.collisions = !o.collisions; }));
     this.root.querySelectorAll<HTMLButtonElement>('[data-aid]').forEach((b) => b.addEventListener('click', () => this.option((o) => { const k = b.dataset.aid as keyof AidRules; o.aids[k] = !o.aids[k]; })));
     const say = this.q<HTMLInputElement>('.say');
@@ -89,25 +94,30 @@ export class Lobby {
     const host = this.net.isHost, me = this.net.me;
     if (st.phase === 'results') this.showResults(st, host);
     if (!me) return;
-    this.q('.count').textContent = `${st.players.length}/8`;
-    this.q('.players').innerHTML = st.players.map((p) => `<div class="pl ${p.connected ? '' : 'off'}"><i style="background:${hex(p.color)}"></i><b>${esc(p.name)}${p.id === me.id ? ' <em>tú</em>' : ''}</b><span class="${p.ready || p.id === st.hostId ? 'ok' : ''}">${!p.connected ? 'Reconectando…' : p.id === st.hostId ? 'Anfitrión' : p.ready ? 'Listo' : 'Esperando'}</span></div>`).join('');
+    const humans = st.players.filter((p) => !p.bot), bots = st.players.filter((p) => p.bot);
+    this.q('.count').textContent = `${humans.length}/8`;
+    this.q('.botlist').innerHTML = bots.length ? `Bots: ${bots.map((p) => `<span style="border-color:${hex(p.color)}">${esc(p.name)}</span>`).join(' ')}` : '';
+    this.q('.players').innerHTML = humans.map((p) => `<div class="pl ${p.connected ? '' : 'off'}"><i style="background:${hex(p.color)}"></i><b>${esc(p.name)}${p.id === me.id ? ' <em>tú</em>' : ''}</b><span class="${p.ready || p.id === st.hostId ? 'ok' : ''}">${!p.connected ? 'Reconectando…' : p.id === st.hostId ? 'Anfitrión' : p.ready ? 'Listo' : 'Esperando'}</span></div>`).join('');
     const name = this.q<HTMLInputElement>('.name');
     if (document.activeElement !== name) name.value = me.name;
     this.q('.team').textContent = LIVERIES[me.livery].team;
-    const taken = new Set(st.players.filter((p) => p.id !== me.id).map((p) => p.livery));
+    const taken = new Set(humans.filter((p) => p.id !== me.id).map((p) => p.livery));
     this.root.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b, i) => { b.disabled = taken.has(i); b.className = i === me.livery ? 'on' : ''; });
     const o = st.options;
     this.q('.who').textContent = host ? '' : '(las elige el anfitrión)';
     this.q('.nlaps').textContent = String(o.laps);
+    this.q('.nbots').textContent = String(o.bots);
+    const diff = this.q<HTMLButtonElement>('[data-diff]');
+    diff.textContent = DIFFICULTIES[o.difficulty].name; diff.disabled = !host;
     const tog = (b: HTMLButtonElement, on: boolean) => { b.textContent = on ? 'Sí' : 'No'; b.className = `tog ${on ? 'on' : ''}`; b.disabled = !host; };
     tog(this.q('[data-opt]'), o.collisions);
     this.root.querySelectorAll<HTMLButtonElement>('[data-aid]').forEach((b) => tog(b, o.aids[b.dataset.aid as keyof AidRules]));
-    this.root.querySelectorAll<HTMLButtonElement>('[data-laps]').forEach((b) => { b.disabled = !host; });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-laps], [data-bots]').forEach((b) => { b.disabled = !host; });
     const waiting = st.players.filter((p) => p.connected && p.id !== st.hostId && !p.ready);
     const main = this.q<HTMLButtonElement>('.main');
     main.textContent = host ? 'Empezar carrera' : me.ready ? 'Cancelar' : 'Estoy listo';
     main.disabled = host && waiting.length > 0;
-    this.q('.hint').textContent = host ? (waiting.length ? `Faltan por estar listos: ${waiting.map((p) => p.name).join(', ')}` : st.players.length === 1 ? 'Envía el enlace a tus amigos, o corre en solitario' : 'Todos listos') : me.ready ? 'Esperando a que el anfitrión empiece' : '';
+    this.q('.hint').textContent = host ? (waiting.length ? `Faltan por estar listos: ${waiting.map((p) => p.name).join(', ')}` : humans.length === 1 ? 'Envía el enlace a tus amigos, o corre contra bots' : 'Todos listos') : me.ready ? 'Esperando a que el anfitrión empiece' : '';
   }
 
   chat(lines: ChatLine[]) {
