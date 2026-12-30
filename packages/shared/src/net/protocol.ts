@@ -3,12 +3,17 @@ import { DIFFICULTIES, type Difficulty } from '../bots';
 /**
  * Protocolo de red.
  * - Mensajes de control en JSON (texto): entrada a la sala, altas/bajas, reloj.
- * - Estado del coche en binario (73 bytes) a 30 Hz: el servidor lo reenvía tal
- *   cual al resto de la sala, cambiando solo el byte del identificador.
+ * - Estado del coche en binario (73 bytes) a 60 Hz: va directo de un jugador a otro si
+ *   se puede y, además, al servidor, que lo reenvía tal cual cambiando solo el
+ *   byte del identificador (a quien ya lo recibe directo, 1 de cada 4).
  */
 
-export const PROTOCOL_VERSION = 4;
-export const STATE_RATE_HZ = 30;
+export const PROTOCOL_VERSION = 5;
+export const STATE_RATE_HZ = 60;
+/** De los coches que ya llegan directos, el servidor reenvía uno de cada tantos estados, como respaldo. */
+export const BACKUP_EVERY = 4;
+/** Tamaño máximo de una oferta o respuesta de conexión directa (caracteres). */
+export const MAX_SDP = 12000;
 export const MAX_PLAYERS = 8;
 export const ROOM_CODE_RE = /^[A-Z]{5}$/;
 
@@ -101,6 +106,10 @@ export type ClientMsg =
   | { t: 'full'; cars: { id: number; data: number[] }[] }
   /** Solo el anfitrión: empezar la carrera, terminarla ya, o volver a la sala. */
   | { t: 'start' } | { t: 'finish' } | { t: 'lobby' }
+  /** Presentación para conectar directamente con otro jugador de la sala. */
+  | { t: 'signal'; to: number; kind: 'offer' | 'answer'; sdp: string }
+  /** Jugadores cuyos datos llegan ahora mismo sin pasar por el servidor. */
+  | { t: 'direct'; ids: number[] }
   /** Sale a propósito: libera su sitio sin esperar los 30 s. */
   | { t: 'bye' };
 
@@ -114,6 +123,7 @@ export type ServerMsg =
   | { t: 'room'; state: RoomState }
   | { t: 'chat'; line: ChatLine }
   | { t: 'standings'; rows: Standing[] }
+  | { t: 'signal'; from: number; kind: 'offer' | 'answer'; sdp: string }
   | { t: 'pong'; c: number; s: number }
   | { t: 'error'; reason: ErrorReason };
 
@@ -249,6 +259,8 @@ export function parseClientMsg(text: string): ClientMsg | null {
       const cars = o.cars as { id: number; data: number[] }[];
       return cars.every((c) => c && Number.isInteger(c.id) && Array.isArray(c.data) && c.data.length === 13 && c.data.every((x) => typeof x === 'number' && Number.isFinite(x))) ? { t: 'full', cars } : null;
     }
+    case 'signal': return Number.isInteger(o.to) && (o.kind === 'offer' || o.kind === 'answer') && typeof o.sdp === 'string' && o.sdp.length <= MAX_SDP ? { t: 'signal', to: o.to as number, kind: o.kind, sdp: o.sdp } : null;
+    case 'direct': return Array.isArray(o.ids) && o.ids.length <= MAX_PLAYERS && o.ids.every((x) => Number.isInteger(x)) ? { t: 'direct', ids: o.ids as number[] } : null;
     case 'start': case 'finish': case 'lobby': case 'bye': return { t: o.t };
   }
   return null;

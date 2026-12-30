@@ -83,7 +83,7 @@ export class PauseMenu {
         + (s.level === 'principiante' && rules?.beginner !== false
           ? '<p>Principiante: el coche frena solo antes de las curvas, te ayuda a no salirte y vuelve a la pista si se atasca. El resto de ayudas y la trazada están siempre puestas.</p>'
           : (s.level === 'principiante' ? '<p>Esta sala no permite el modo principiante.</p>' : '') + AID_ROWS.map(([k, n]) => row(n, sw(k, s.aids[k]))).join('') + row('Trazada con color de frenada', sw('line', s.line)))
-        + (this.room ? '' : row('Fantasma de tu mejor vuelta', sw('ghost', s.ghost))) + row('Neumáticos', pick('compound', COMPOUNDS, this.car.compound));
+        + (this.room ? '' : row('Fantasma de tu mejor vuelta', sw('ghost', s.ghost))) + (this.room ? row('Conexión directa entre jugadores', sw('direct', s.direct)) + '<p>Menos retraso con los rivales. Los jugadores de la sala pueden ver tu dirección IP.</p>' : '') + row('Neumáticos', pick('compound', COMPOUNDS, this.car.compound));
       case 'graficos': {
         const auto = s.quality === 'auto' ? this.quality : s.autoQuality;
         return row('Calidad', pick('quality', [['auto', 'Automática'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], s.quality)) + (s.quality === 'auto' && auto ? `<p>En este equipo, la automática usa la ${auto}.</p>` : '')
@@ -102,7 +102,7 @@ export class PauseMenu {
     all('[data-tab]', (e) => { this.tab = e.dataset.tab as Tab; this.waiting = null; this.render(); });
     all('[data-aid]', (e) => {
       const id = e.dataset.aid!;
-      if (id === 'line' || id === 'ghost' || id === 'dynamicRes' || id === 'motionBlur') this.settings[id] = !this.settings[id];
+      if (id === 'line' || id === 'ghost' || id === 'dynamicRes' || id === 'motionBlur' || id === 'direct') this.settings[id] = !this.settings[id];
       else this.settings.aids[id as keyof Aids] = !this.settings.aids[id as keyof Aids];
       changed();
     });

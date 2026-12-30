@@ -54,7 +54,7 @@ export class RaceHud {
       if (!r) {
         r = document.createElement('div');
         r.className = 'tr';
-        r.innerHTML = `<b></b><i style="background:${hex(p.color)}"></i><span class="n">${esc(p.name)}</span><span class="g"></span>`;
+        r.innerHTML = `<b></b><i style="background:${hex(p.color)}"></i><span class="n">${esc(p.name)}</span><span class="l"></span><span class="g"></span>`;
         this.rows.set(s.id, r);
         this.q('.rows').appendChild(r);
       }
@@ -66,6 +66,10 @@ export class RaceHud {
       r.classList.toggle('me', s.id === n.myId);
       r.classList.toggle('out', s.status === 'out');
       r.firstElementChild!.textContent = String(i + 1);
+      // Retraso real con cada jugador, de su equipo al mío; resaltado si llega sin pasar por el servidor
+      const l = r.querySelector('.l')!, b = !p.bot && p.connected && s.id !== n.myId ? n.buffers.get(s.id) : undefined;
+      l.textContent = b?.latest() ? `${Math.max(1, Math.round(b.meanAge()))} ms` : '';
+      l.classList.toggle('direct', !!b && !!n.links?.isDirect(s.id));
       r.lastElementChild!.textContent = gapText(s, i, p.connected);
     });
     for (const [id, r] of this.rows) if (!seen.has(id)) { r.remove(); this.rows.delete(id); }

@@ -89,8 +89,9 @@ export class SnapshotBuffer {
     }
     const last = this.snaps[this.snaps.length - 1];
     if (last && s.time <= last.time) {
-      if (s.time === last.time) return; // duplicado
-      // Fuera de orden (no debería pasar sobre TCP): insertar en su sitio
+      // El mismo estado llega dos veces (directo y por el servidor), y por la vía directa pueden llegar
+      // desordenados: se ignora lo repetido, lo muy viejo y lo anterior a una recolocación
+      if (s.time < this.snaps[0].time || (last.flags & FLAG_TELEPORT_MASK) !== (s.flags & FLAG_TELEPORT_MASK) || this.snaps.some((x) => x.time === s.time)) return;
       let i = this.snaps.length - 1;
       while (i > 0 && this.snaps[i - 1].time > s.time) i--;
       this.snaps.splice(i, 0, copyState(s));

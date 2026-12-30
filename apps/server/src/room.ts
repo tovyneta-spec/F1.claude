@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
-  BOT_ID, BOTS, DEFAULT_OPTIONS, LIVERIES, MAX_CARS, MAX_PLAYERS, Quat, SLOT_COLORS, V3,
+  BACKUP_EVERY, BOT_ID, BOTS, DEFAULT_OPTIONS, LIVERIES, MAX_CARS, MAX_PLAYERS, Quat, SLOT_COLORS, V3,
   type CarState, type Handover, type ChatLine, type ClientMsg, type PlayerInfo, type RaceOptions, type ResultRow, type RoomPhase, type RoomState, type ServerMsg,
 } from '@v10/shared';
 import { Race, gridSpot, type Track } from '@v10/track';
@@ -27,6 +27,8 @@ export interface Member extends PlayerInfo {
   lostAt: number;
   /** Un bot ha llevado su coche desde que perdió la conexión. */
   driven: boolean;
+  /** Jugadores de los que ya recibe directamente. */
+  direct: Set<number>;
   chatAt: number[];
 }
 
@@ -74,7 +76,7 @@ export class Room {
     if (m) {
       const old = m.conn;
       if (old && old !== conn) { old.send({ t: 'error', reason: 'replaced' }); old.close(); }
-      m.conn = conn; m.connected = true;
+      m.conn = conn; m.connected = true; m.direct.clear();
       this.cx.log(`sala ${this.code}: vuelve ${m.name}`);
     } else {
       if (this.members.size >= MAX_PLAYERS) return null;
@@ -83,7 +85,7 @@ export class Room {
       const livery = this.freeLivery(hello.livery);
       m = {
         id, name: this.uniqueName(hello.name || `Piloto ${id}`, id), livery, color: SLOT_COLORS[livery], slot: this.freeSlot(),
-        ready: false, connected: true, racing: false, token: randomBytes(12).toString('hex'), conn, lostAt: 0, driven: false, bot: false, chatAt: [],
+        ready: false, connected: true, racing: false, token: randomBytes(12).toString('hex'), conn, lostAt: 0, driven: false, bot: false, direct: new Set(), chatAt: [],
       };
       this.members.set(id, m);
       this.cx.log(`sala ${this.code}: entra ${m.name} (#${id}), ${this.members.size} jugadores`);
@@ -188,6 +190,8 @@ export class Room {
       case 'finish': if (!host || this.phase !== 'race') return; this.finish(); break;
       case 'lobby': if (!host || this.phase !== 'results') return; this.toLobby(); break;
       case 'full': for (const c of msg.cars) if (this.controls(m, c.id)) { const k = this.cars.get(c.id); if (k) k.full = c.data; } return;
+      case 'signal': { const o = this.members.get(msg.to); if (o !== m) o?.conn?.send({ t: 'signal', from: m.id, kind: msg.kind, sdp: msg.sdp }); return; }
+      case 'direct': m.direct = new Set(msg.ids); return;
       case 'bye': m.conn = null; this.remove(m); return;
       default: return;
     }
@@ -246,7 +250,8 @@ export class Room {
     if (absent) absent.driven = true;
     const car = this.cars.get(id);
     if (car) car.last = s;
-    this.broadcast(raw, m);
+    // A quien ya lo recibe directo del otro jugador le basta con un respaldo
+    for (const o of this.members.values()) if (o !== m && !(o.direct.has(m.id) && s.seq % BACKUP_EVERY)) o.conn?.send(raw);
     if (!this.race?.has(id) || Math.abs(s.time - this.cx.now()) > 3000) return;
     this.pos.set(s.px, s.py, s.pz); this.quat.set(s.qx, s.qy, s.qz, s.qw);
     this.race.update(id, this.pos, this.quat, s.time / 1000);

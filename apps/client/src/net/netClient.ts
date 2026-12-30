@@ -4,6 +4,7 @@ import {
   type ChatLine, type ClientMsg, type Handover, type RoomState, type Standing,
 } from '@v10/shared';
 import type { Vehicle } from '@v10/physics';
+import { DirectLinks } from './directLinks';
 import type { WorkerIn, WorkerOut } from './workerProtocol';
 
 /** Copia del reloj que mantiene el hilo de red: servidor = local + offset. */
@@ -20,9 +21,10 @@ export type NetStatus = 'connecting' | 'online' | 'reconnecting' | 'closed' | 'e
 const RETRY_MS = 1500, GIVE_UP_MS = 35000;
 
 /**
- * Cliente de red: entra en una sala, envía el estado del coche propio a 30 Hz y
+ * Cliente de red: entra en una sala, envía el estado del coche propio a 60 Hz y
  * guarda los estados de los rivales en un búfer por coche. El socket y el reloj
- * viven en un hilo de red aparte (net.worker.ts).
+ * viven en un hilo de red aparte (net.worker.ts); las conexiones directas con los
+ * demás jugadores, en DirectLinks.
  */
 export class NetClient {
   readonly clock = new ClockMirror();
@@ -55,20 +57,45 @@ export class NetClient {
   private readonly rx: CarState = newCarState();
   private readonly txBuf = new ArrayBuffer(STATE_BYTES);
   private teleports = 0;
+  /** Conexiones directas (null: desactivadas o sin soporte en el navegador). */
+  links: DirectLinks | null = null;
 
   private readonly url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
   private readonly tokenKey: string;
   private lostAt = 0;
 
-  constructor(readonly room: string, private name: string, private livery: number | null, private netsimSpec: string | null = null) {
+  constructor(readonly room: string, private name: string, private livery: number | null, private netsimSpec: string | null = null, direct = true) {
     this.tokenKey = `v10club.sala.${room}`;
     this.worker = new Worker(new URL('./net.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (ev: MessageEvent<WorkerOut>) => this.fromWorker(ev.data);
+    this.setDirect(direct);
     this.connect();
     // Al cerrar la pestaña no se despide: así una recarga recupera el sitio
   }
 
   private connect() { this.post({ type: 'connect', url: this.url, netsim: this.netsimSpec }); }
+
+  /** Activa o corta la conexión directa con los demás (el servidor sigue siendo el respaldo). */
+  setDirect(on: boolean) {
+    if (on === !!this.links || (on && !DirectLinks.available)) return;
+    if (!on) { this.links!.close(); this.links = null; this.command({ t: 'direct', ids: [] }); return; }
+    this.links = new DirectLinks(() => this.myId, (to, s) => this.command({ t: 'signal', to, ...s }), (from, data) => this.fromPeer(from, data));
+    this.links.onChange = (ids) => this.command({ t: 'direct', ids });
+    if (this.status === 'online') this.callAll();
+  }
+  private callAll() { for (const p of this.players.values()) if (!p.bot && p.connected && p.id !== this.myId) void this.links?.call(p.id); }
+
+  /** Estado recibido directamente de otro jugador: solo puede mover su coche y, si es el anfitrión, los que nadie conduce. */
+  private fromPeer(from: number, data: ArrayBuffer) {
+    this.bytesIn += data.byteLength;
+    const s = decodeState(data, this.rx);
+    if (!s) return;
+    const id = s.id || from, p = this.players.get(id);
+    if (id === this.myId || !p || (id !== from && (from !== this.state?.hostId || (!p.bot && p.connected)))) return;
+    s.id = id;
+    this.bufferOf(id).push(s, this.clock.now());
+  }
+
   private setStatus(s: NetStatus) { this.status = s; this.onStatus?.(); }
   get me(): PlayerInfo | undefined { return this.players.get(this.myId); }
   get isHost() { return !!this.state && this.state.hostId === this.myId; }
@@ -123,11 +150,13 @@ export class NetClient {
         this.chat = m.chat;
         this.setStatus('online');
         this.apply(m.state);
+        if (this.links) { this.command({ t: 'direct', ids: this.links.direct }); this.callAll(); }
         this.onWelcome?.(m.resume, again);
         break;
       }
       case 'room': this.apply(m.state); break;
       case 'chat': this.chat.push(m.line); if (this.chat.length > 50) this.chat.shift(); this.onChat?.(m.line); break;
+      case 'signal': void this.links?.onSignal(m.from, m); break;
       case 'takeover': this.onTakeover?.(m.cars); break;
       case 'standings': this.standings = m.rows; break;
       case 'error':
@@ -151,6 +180,7 @@ export class NetClient {
       if (fresh) this.onJoin?.(p);
       if (p.id === this.myId) { this.name = p.name; this.livery = p.livery; }
     }
+    this.links?.keep(now);
     this.onState?.(st, prev);
   }
 
@@ -160,7 +190,7 @@ export class NetClient {
   private readonly tx = new Map<number, { s: CarState; lastSend: number }>();
 
   /**
-   * Envía el estado de un coche (como mucho a 30 Hz). `time` en reloj del servidor.
+   * Envía el estado de un coche (como mucho a 60 Hz). `time` en reloj del servidor.
    * `id` 0: el propio. Los que conduce este equipo como anfitrión (bots y ausentes)
    * llevan el suyo, y se dibujan aquí por el mismo camino que los de los demás.
    */
@@ -183,7 +213,9 @@ export class NetClient {
     s.flags = (teleports & FLAG_TELEPORT_MASK) | (Math.max(0, COMPOUNDS.indexOf(car.compound)) << FLAG_COMPOUND_SHIFT);
     for (let k = 0; k < 4; k++) { const w = car.wheels[k]; s.comp[k] = w.contact ? w.compression : 0; s.disc[k] = w.discTemp; }
     if (id) this.bufferOf(id).push(s, this.clock.now());
-    if (this.status === 'online') this.send(encodeState(s, this.txBuf.slice(0)));
+    const data = encodeState(s, this.txBuf.slice(0));
+    this.links?.send(data); // aunque se caiga el servidor un momento, los demás siguen viendo el coche
+    if (this.status === 'online') this.send(data);
   }
 
   private bufferOf(id: number) {
@@ -195,5 +227,5 @@ export class NetClient {
   /** Con la pestaña oculta el navegador deja de dibujar: el hilo de red marca el paso para que la carrera siga. */
   background(on: boolean) { this.post({ type: 'tick', on }); }
 
-  close() { this.post({ type: 'close' }); }
+  close() { this.links?.close(); this.links = null; this.post({ type: 'close' }); }
 }

@@ -30,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const ctx = await browser.newContext({ viewport: { width: 480, height: 270 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`http://localhost:${PORT}/?auto=1&fast=1&rec=1&calidad=baja&${q}#/sala/PRUEB`);
+    await page.goto(`http://localhost:${PORT}/?auto=1&fast=1&rec=1&calidad=baja&directo=0&${q}#/sala/PRUEB`);
     return page;
   };
   // Captura a 1280×720 (más lento en render por software) y vuelta a la ventana pequeña

@@ -89,7 +89,7 @@ export function createGameServer(opts: ServerOptions) {
     res.end(req.method === 'HEAD' ? undefined : body);
   });
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 16384 });
   httpServer.on('upgrade', (req, socket, head) => {
     if (!req.url?.startsWith('/ws')) { socket.destroy(); return; }
     wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws));

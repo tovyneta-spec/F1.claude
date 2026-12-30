@@ -105,7 +105,7 @@ const carVisual: CarVisual = {
 const roomMatch = /^#\/sala\/([A-Za-z]{5})$/.exec(location.hash);
 const room = roomMatch && ROOM_CODE_RE.test(roomMatch[1].toUpperCase()) ? roomMatch[1].toUpperCase() : null;
 window.addEventListener('hashchange', () => location.reload());
-const net = room ? new NetClient(room, params.get('nombre') ?? localStorage.getItem(NAME_KEY) ?? '', settings.livery, params.get('netsim')) : null;
+const net = room ? new NetClient(room, params.get('nombre') ?? localStorage.getItem(NAME_KEY) ?? '', settings.livery, params.get('netsim'), settings.direct && params.get('directo') !== '0') : null;
 const remotes = net ? new RemoteCars(env.scene, car, net, quality) : null;
 
 // ── Interfaz ─────────────────────────────────────────────────────────────
@@ -141,6 +141,7 @@ function applySettings() {
   settings.compound = car.compound;
   if (!watching) settings.camera = rig.mode;
   audio.setVolumes(settings.volumes);
+  if (params.get('directo') !== '0') net?.setDirect(settings.direct);
   hud.refreshHelp();
   if (!scripted) saveSettings(settings);
 }
