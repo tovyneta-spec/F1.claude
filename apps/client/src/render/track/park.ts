@@ -3,7 +3,8 @@ import { crownGeometry, planted } from './foliage';
 import type { Track } from '@v10/track';
 import type { Quality } from '../environment';
 import { box, clearance, inPitArea, mergeGeometries, placeAt, placed, rng, themeColor, themeName } from './common';
-import { crowdMesh, nearStand, type Person } from './facilities';
+import type { Crowd, Person } from './crowd';
+import { nearStand } from './facilities';
 import { buildGreenhouse } from './greenhouse';
 import { buildRiver } from './river';
 import { terrainY } from './scenery';
@@ -26,7 +27,7 @@ const FUN = [TEAL, CORAL, AMBER, 0x9b6fc4, 0x56a889];
 const ROOM: Record<string, number> = { reloj: 18, hotel: 40, anillo: 24, 'torre-trofeo': 14, 'arbol-luces': 13, noria: 38, camion: 5, globo: 8 };
 
 /** Ambientación de la capa de arte v2: río y túnel, invernadero de boxes, hitos, zonas de fans, arcos y paneles LED. */
-export function buildPark(track: Track, density: number, quality: Quality, crowd: { uTime: { value: number } }): Park {
+export function buildPark(track: Track, density: number, quality: Quality, crowd: Crowd): Park {
   const group = new THREE.Group(); group.name = 'parque';
   const uTime = { value: 0 };
   if (track.meta.name !== 'Sierra 125') return { group, blocked: () => false, update() {}, celebrate() {} };
@@ -44,9 +45,10 @@ export function buildPark(track: Track, density: number, quality: Quality, crowd
   const add = (g: THREE.BufferGeometry, m: THREE.Material, shadow = false) => { const o = new THREE.Mesh(g, m); o.castShadow = shadow; o.userData.sinAO = true; group.add(o); return o; };
   const std = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
   const litMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const people: Person[] = [];
+  const people: Person[] = [], busy: { x: number; z: number; r: number }[] = [];
+  const toTrack = (x: number, z: number) => { const q = track.pointAt(track.project(x, z, { i: 0, s: 0, d: 0, dist: 0 }).s, 0).pos; return Math.atan2(q.x - x, q.z - z); };
   const stands = (c: THREE.Vector3, r: number, n: number) => {
-    for (let k = 0; k < n * Math.max(0.4, density); k++) { const a = rand() * 6.28, d = Math.sqrt(rand()) * r, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (clearance(track, x, z) > 3) people.push({ pos: ground(x, z), yaw: rand() * 6.28 }); }
+    for (let k = 0; k < n * Math.max(0.4, density); k++) { const a = rand() * 6.28, d = Math.sqrt(rand()) * r, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (clearance(track, x, z) > 3 && busy.every((b) => Math.hypot(b.x - x, b.z - z) > b.r)) people.push({ pos: ground(x, z), yaw: rand() < 0.55 ? toTrack(x, z) : rand() * 6.28 }); }
   };
 
   // ── Hitos: a su sitio del plano, apartados lo justo de la pista y entre sí
@@ -165,8 +167,17 @@ export function buildPark(track: Track, density: number, quality: Quality, crowd
       const yaw = c.yaw - (side * Math.PI) / 2, right = new V3(Math.cos(yaw), 0, -Math.sin(yaw)), fwd = new V3(Math.sin(yaw), 0, Math.cos(yaw));
       const put = (a: number, b: number) => { const q = c.pos.clone().addScaledVector(right, a).addScaledVector(fwd, b); return ground(q.x, q.z); };
       truck(put(-9, -4), yaw, FUN[Math.floor(rand() * 5)], z);
-      for (let k = 0; k < 3; k++) stalls.stall(z, put(-1 + k * 5, -5), yaw, FUN[(k + ds + 1000) % 5]);
-      for (let k = 0; k < 6; k++) stalls.parasol(z, put(-9 + k * 3.6, 3 + (k % 2) * 4), FUN[k % 5]);
+      const local = (p: THREE.Vector3, a: number, b: number) => p.clone().addScaledVector(right, a).addScaledVector(fwd, b);
+      const buyers = (p: THREE.Vector3, z0: number) => { for (let q = 0; q < 2; q++) if (rand() < 0.75) people.push({ pos: local(p, -0.9 + q * 1.3 + rand() * 0.4, z0 + rand() * 0.5), yaw: yaw + Math.PI + (rand() - 0.5) * 0.5 }); };
+      const van = put(-9, -4); busy.push({ ...van, r: 4.4 }); buyers(van, 2.7);
+      for (let k = 0; k < 3; k++) { // puesto con quien vende detrás del mostrador y quien compra delante
+        const p = put(-1 + k * 5, -5); stalls.stall(z, p, yaw, FUN[(k + ds + 1000) % 5]); busy.push({ ...p, r: 3 });
+        people.push({ pos: local(p, -0.6 + rand() * 1.2, 0.05), yaw }); buyers(p, 1.9);
+      }
+      for (let k = 0; k < 6; k++) {
+        const p = put(-9 + k * 3.6, 3 + (k % 2) * 4); stalls.parasol(z, p, FUN[k % 5]); busy.push({ ...p, r: 1.7 });
+        for (const a of [0.6, 3.6]) if (rand() < 0.7) people.push({ pos: p.clone().add(new V3(Math.cos(a) * 0.98, 0.05, Math.sin(a) * 0.98)), yaw: Math.atan2(-Math.cos(a), -Math.sin(a)), sit: true });
+      }
       stands(c.pos, 13, 45);
       break;
     }
@@ -253,7 +264,7 @@ export function buildPark(track: Track, density: number, quality: Quality, crowd
   batch.build(group, (z) => quality === 'alta' || (quality === 'media' && ['tunel', 'invernadero', 'hitos'].includes(z)));
   if (quality === 'baja') group.traverse((o) => { o.castShadow = false; });
   // Público por tercios de vuelta: tres mallas que se descartan enteras
-  for (let k = 0; k < 3; k++) { const l = people.filter((p) => Math.floor((track.project(p.pos.x, p.pos.z, { i: 0, s: 0, d: 0, dist: 0 }).s / L) * 3) === k); if (l.length) group.add(crowdMesh(l, crowd, rand)); }
+  for (let k = 0; k < 3; k++) { const l = people.filter((p) => Math.floor((track.project(p.pos.x, p.pos.z, { i: 0, s: 0, d: 0, dist: 0 }).s / L) * 3) === k); if (l.length) group.add(crowd.zone(l, rand)); }
   const party = celebration(track, uTime); group.add(party);
 
   return {

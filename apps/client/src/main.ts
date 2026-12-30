@@ -61,7 +61,7 @@ detail.relief = quality !== 'baja'; detail.fine = quality === 'alta';
 env.scene.add(buildTrackMeshes(track, env.quality === 'baja' ? 12 : 8));
 env.scene.add(rubberMarks(track, idealLine.offset, profile));
 env.scene.add(buildFurniture(track, profile));
-const facilities = buildFacilities(track, DENSITY[env.quality]);
+const facilities = buildFacilities(track, DENSITY[env.quality], env.quality);
 env.scene.add(facilities.group);
 const park = buildPark(track, DENSITY[env.quality], env.quality, facilities.crowd);
 env.scene.add(park.group);
@@ -664,6 +664,7 @@ function advance(draw: boolean) {
   park.update(now / 1000);
   // Celebración desde que el primero cruza la meta hasta que se vuelve a la sala
   park.celebrate(!!podium || !!net?.standings.some((r) => r.status === 'finished') && net.state?.phase === 'race');
+  facilities.crowd.update(now / 1000, rig.camera.position, carSpots(), !!podium);
   const lt = timer.current(simTime);
   facilities.update(now / 1000, !Number.isNaN(timer.lapStart) ? `${Math.floor(lt / 60)}:${(lt % 60).toFixed(0).padStart(2, '0')}` : 'CONTRARRELOJ');
   if (++framesSincePrepare > 120) { framesSincePrepare = 0; env.prepare(env.scene); }
