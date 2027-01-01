@@ -101,7 +101,7 @@ function parseBezier(d: string): number[][][] {
 }
 
 /** Remuestreo uniforme de una polilínea cerrada. */
-function resample(xs: number[], zs: number[], step: number): { x: number[]; z: number[]; total: number; acc: number[] } {
+export function resample(xs: number[], zs: number[], step: number): { x: number[]; z: number[]; total: number; acc: number[] } {
   const n = xs.length;
   const acc = [0];
   for (let i = 1; i <= n; i++) acc.push(acc[i - 1] + Math.hypot(xs[i % n] - xs[i - 1], zs[i % n] - zs[i - 1]));
@@ -120,7 +120,7 @@ function resample(xs: number[], zs: number[], step: number): { x: number[]; z: n
 }
 
 /** Curvatura con signo (izquierda +) por el círculo de tres puntos separados h muestras. */
-function curvature(x: number[], z: number[], h: number): number[] {
+export function curvature(x: number[], z: number[], h: number): number[] {
   const n = x.length;
   const k = new Array<number>(n);
   for (let i = 0; i < n; i++) {
@@ -134,7 +134,7 @@ function curvature(x: number[], z: number[], h: number): number[] {
   return k;
 }
 
-function gauss(v: number[], sigma: number): number[] {
+export function gauss(v: number[], sigma: number): number[] {
   const n = v.length, r = Math.ceil(sigma * 3);
   const w: number[] = [];
   for (let q = -r; q <= r; q++) w.push(Math.exp(-(q * q) / (2 * sigma * sigma)));
@@ -288,8 +288,7 @@ const inRange = (s: number, a: number, b: number) => (a <= b ? s >= a && s <= b 
  * puntos de control cada ~4 m con atributos y se pasa la misma spline cerrada
  * que en `buildLayout`.
  */
-export function buildPathLayout(spec: PathLayoutSpec): Track {
-  const plan = planPath(spec);
+export function buildPathLayout(spec: PathLayoutSpec, plan: PathPlan = planPath(spec)): Track {
   const df = spec.defaults;
   // La polilínea ya es suave: puntos de control densos para que la spline no añada ruido de curvatura.
   const spacing = 4;

@@ -9,3 +9,5 @@ export * from './pathLayout';
 export * from './circuit';
 export * from './race';
 export * from './coach';
+export * from './provincias.data';
+export * from './provincias';

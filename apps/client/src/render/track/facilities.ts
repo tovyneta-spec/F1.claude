@@ -68,7 +68,7 @@ function buildPortal(track: Track, group: THREE.Group): THREE.MeshStandardMateri
   const sign = canvasTex(1024, 128, (ctx) => {
     ctx.fillStyle = '#f4f6f7'; ctx.fillRect(0, 0, 1024, 128);
     ctx.fillStyle = '#172b36'; ctx.font = '800 84px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('SIERRA 125', 512, 70);
+    ctx.fillText(track.meta.name.toUpperCase(), 512, 70);
   });
   for (const f of [1, -1]) {
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(span * 0.7, 2.2), new THREE.MeshStandardMaterial({ map: sign, roughness: 0.5 }));
@@ -130,7 +130,7 @@ function buildScreens(track: Track, group: THREE.Group): ((info: string, time: n
       ctx.fillStyle = '#0b1820'; ctx.fillRect(0, 0, 512, 256);
       ctx.fillStyle = '#f2bd52'; ctx.fillRect(0, 0, 512, 10);
       ctx.fillStyle = '#ffffff'; ctx.font = '800 64px Georgia, serif'; ctx.textAlign = 'center';
-      ctx.fillText('SIERRA 125', 256, 100);
+      ctx.fillText(track.meta.name.toUpperCase(), 256, 100);
       ctx.fillStyle = '#c6d3d9'; ctx.font = '600 40px sans-serif';
       ctx.fillText(info, 256, 180);
       const cols = (track.meta.themes ?? []).map((t) => t.color);

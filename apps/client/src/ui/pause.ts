@@ -44,6 +44,8 @@ export class PauseMenu {
   private tab: Tab = 'ayudas';
   private waiting: Action | null = null;
 
+  /** Procedencia del trazado (los bordes de las provincias piden citar al IGN). */
+  credit = '';
   constructor(parent: HTMLElement, private input: Input, private car: Vehicle, private settings: Settings, private quality: Quality, private onChange: () => void, private room: string | null, private actions: PauseActions) {
     this.root = document.createElement('div');
     this.root.className = 'lobby settings';
@@ -56,7 +58,7 @@ export class PauseMenu {
     const { online, toMenu } = this.actions, fromMenu = this.actions.fromMenu();
     this.root.innerHTML = `
       <div class="box">
-        <header><div>${this.room ? `<div class="cap">Sala ${this.room}</div>` : ''}<div class="code">${this.room || fromMenu ? 'Ajustes' : 'Pausa'}</div></div><span class="msg"></span>
+        <header><div>${this.room ? `<div class="cap">Sala ${this.room}</div>` : this.credit ? `<div class="cap">${this.credit}</div>` : ''}<div class="code">${this.room || fromMenu ? 'Ajustes' : 'Pausa'}</div></div><span class="msg"></span>
           ${this.room ? '<button class="act ghost copy">Copiar enlace</button>' : ''}</header>
         <div class="split">
           <nav>${TABS.map(([t, n]) => `<button data-tab="${t}" class="${t === this.tab ? 'on' : ''}">${n}</button>`).join('')}</nav>

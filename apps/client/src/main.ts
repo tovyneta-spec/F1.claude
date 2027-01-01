@@ -6,7 +6,7 @@ import './ui/style.css';
 import * as THREE from 'three';
 import { Vehicle, KeyboardFilter, type VehicleInput } from '@v10/physics';
 import { V3, Quat } from '@v10/shared';
-import { createSierra, createTestTrack, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, Coach, gridSpot, type Projection } from '@v10/track';
+import { createSierra, createProvince, createTestTrack, PROVINCES, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, Coach, gridSpot, type Projection } from '@v10/track';
 import { BotField, botProfile, STAND_IN, type Outsider } from '@v10/ai';
 import { beginnerConfig, carConfig } from '../../../config/car.config';
 import { Input } from './core/input';
@@ -42,9 +42,10 @@ const DT = 1 / 120;
 const app = document.getElementById('app')!;
 
 // ── Mundo ────────────────────────────────────────────────────────────────
-// ?pista=pruebas: el óvalo de pruebas de las fases 2-4; por defecto, Sierra 125.
+// ?pista=madrid: la silueta de una provincia (contrarreloj; las salas siguen en Sierra 125). ?pista=pruebas: el óvalo de pruebas de las fases 2-4.
 const params = new URLSearchParams(location.search);
-const track = params.get('pista') === 'pruebas' ? createTestTrack() : createSierra();
+const pista = params.get('pista'), province = location.hash.startsWith('#/sala/') ? undefined : PROVINCES.find((p) => p.id === pista);
+const track = province ? createProvince(province.id) : pista === 'pruebas' ? createTestTrack() : createSierra();
 const idealLine = computeRacingLine(track);
 const profile = computeSpeedProfile(track, carConfig, 0.92, idealLine);
 const settings = loadSettings();
@@ -191,6 +192,7 @@ const pause: PauseMenu = new PauseMenu(app, input, car, settings, quality, apply
   toMenu: menu && (() => { car.reset(grid.pos.x, grid.pos.z, grid.yaw, track); timer.abort(); ghost?.restart(); guide?.stop(); menu.open('main'); }),
   fromMenu: () => !!inMenu(),
 });
+if (province) pause.credit = `${province.name} · borde © Instituto Geográfico Nacional, CC BY 4.0, adaptado`;
 const still = parked(car);
 let podium: Podium | null = null;
 
