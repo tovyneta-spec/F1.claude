@@ -5,13 +5,16 @@ import {
 } from '@v10/shared';
 import { Race, gridSpot, type Track } from '@v10/track';
 
+/** Circuito y tiempo ideal de sus atajos vigilados. */
+export interface Course { track: Track; zoneIdeal: number[] }
+
 /** Lo que una sala necesita de una conexión. */
 export interface Conn { send(m: ServerMsg | Buffer): void; close(): void }
 
 export interface RoomContext {
-  track: Track;
+  /** Circuito por su identificador (se construye la primera vez); null si no existe. */
+  course(id: string): Course | null;
   wheels: [number, number][];
-  zoneIdeal: number[];
   now(): number;
   log(m: string): void;
   /** Margen para volver tras perder la conexión (ms). */
@@ -27,6 +30,8 @@ export interface Member extends PlayerInfo {
   lostAt: number;
   /** Un bot ha llevado su coche desde que perdió la conexión. */
   driven: boolean;
+  /** Circuito que tiene cargado. */
+  track: string;
   /** Jugadores de los que ya recibe directamente. */
   direct: Set<number>;
   chatAt: number[];
@@ -58,15 +63,17 @@ export class Room {
   private readonly racers = new Map<number, { name: string; livery: number }>();
   private nextId = 1;
 
-  constructor(readonly code: string, private readonly cx: RoomContext) {}
+  constructor(readonly code: string, private readonly cx: RoomContext, track = 'sierra') { if (cx.course(track)) this.options.track = track; }
 
   get connected() { return [...this.members.values()].filter((m) => m.conn); }
 
   state(): RoomState {
-    const players = [...this.members.values()].map(({ id, name, livery, color, slot, ready, connected, racing }) => ({ id, name, livery, color, slot, ready, connected, racing, bot: false }));
+    const players = [...this.members.values()].map(({ id, name, livery, color, slot, ready, connected, racing }) => ({ id, name, livery, color, slot, ready, connected, racing, loading: this.loading(this.members.get(id)!), bot: false }));
     players.push(...this.bots);
     return { code: this.code, phase: this.phase, hostId: this.hostId, options: this.options, players, start: this.start, results: this.results };
   }
+  /** Le falta cargar el circuito elegido (su página se está recargando). */
+  private loading(m: Member) { return m.track !== this.options.track; }
   private broadcast(m: ServerMsg | Buffer, except?: Member) { for (const o of this.members.values()) if (o !== except) o.conn?.send(m); }
   private changed() { this.syncBots(); this.broadcast({ t: 'room', state: this.state() }); }
 
@@ -76,7 +83,7 @@ export class Room {
     if (m) {
       const old = m.conn;
       if (old && old !== conn) { old.send({ t: 'error', reason: 'replaced' }); old.close(); }
-      m.conn = conn; m.connected = true; m.direct.clear();
+      m.conn = conn; m.connected = true; m.direct.clear(); m.track = hello.track;
       this.cx.log(`sala ${this.code}: vuelve ${m.name}`);
     } else {
       if (this.members.size >= MAX_PLAYERS) return null;
@@ -85,12 +92,12 @@ export class Room {
       const livery = this.freeLivery(hello.livery);
       m = {
         id, name: this.uniqueName(hello.name || `Piloto ${id}`, id), livery, color: SLOT_COLORS[livery], slot: this.freeSlot(),
-        ready: false, connected: true, racing: false, token: randomBytes(12).toString('hex'), conn, lostAt: 0, driven: false, bot: false, direct: new Set(), chatAt: [],
+        ready: false, connected: true, racing: false, token: randomBytes(12).toString('hex'), conn, lostAt: 0, driven: false, bot: false, loading: false, track: hello.track, direct: new Set(), chatAt: [],
       };
       this.members.set(id, m);
       this.cx.log(`sala ${this.code}: entra ${m.name} (#${id}), ${this.members.size} jugadores`);
     }
-    if (!this.members.get(this.hostId)?.conn) this.hostId = m.id;
+    this.passHost();
     this.syncBots();
     const car = this.phase === 'race' && m.racing ? this.cars.get(m.id) : undefined;
     // Si en su ausencia ha llegado algún estado, lo conducía un bot en el equipo del anfitrión
@@ -131,7 +138,7 @@ export class Room {
     const humans = [...this.members.values()], used = new Set(humans.map((m) => m.livery));
     const n = Math.min(this.options.bots, MAX_CARS - humans.length);
     const free = LIVERIES.map((_, i) => i).filter((i) => !used.has(i)).slice(0, n);
-    this.bots = free.map((livery, k) => ({ id: BOT_ID + livery, name: BOTS[livery].name, livery, color: SLOT_COLORS[livery], slot: humans.length + k, ready: true, connected: true, racing: false, bot: true }));
+    this.bots = free.map((livery, k) => ({ id: BOT_ID + livery, name: BOTS[livery].name, livery, color: SLOT_COLORS[livery], slot: humans.length + k, ready: true, connected: true, racing: false, loading: false, bot: true }));
   }
 
   private remove(m: Member) {
@@ -146,7 +153,9 @@ export class Room {
 
   /** Si falta el anfitrión, pasa al jugador conectado que lleva más tiempo. */
   private passHost() {
-    if (this.members.get(this.hostId)?.conn) return;
+    const host = this.members.get(this.hostId);
+    // Recargar por un cambio de circuito no le quita el puesto al anfitrión
+    if (host?.conn || (host && this.phase === 'lobby' && this.loading(host))) return;
     const next = this.connected[0];
     if (next) { this.hostId = next.id; this.cx.log(`sala ${this.code}: ${next.name} es el anfitrión`); }
   }
@@ -174,7 +183,11 @@ export class Room {
         m.color = SLOT_COLORS[m.livery];
         break;
       case 'ready': if (this.phase !== 'lobby') return; m.ready = msg.on; break;
-      case 'options': if (!host || this.phase !== 'lobby') return; this.options = msg.options; break;
+      case 'options':
+        if (!host || this.phase !== 'lobby' || !this.cx.course(msg.options.track)) return;
+        if (msg.options.track !== this.options.track) { this.cx.log(`sala ${this.code}: circuito ${msg.options.track}`); for (const o of this.members.values()) o.ready = false; }
+        this.options = msg.options;
+        break;
       case 'chat': {
         const t = this.cx.now();
         m.chatAt = m.chatAt.filter((x) => t - x < 5000);
@@ -186,7 +199,7 @@ export class Room {
         this.broadcast({ t: 'chat', line });
         return;
       }
-      case 'start': if (!host || this.phase !== 'lobby' || this.connected.some((o) => o !== m && !o.ready)) return; this.begin(); break;
+      case 'start': if (!host || this.phase !== 'lobby' || this.connected.some((o) => o !== m && !o.ready) || [...this.members.values()].some((o) => this.loading(o))) return; this.begin(); break;
       case 'finish': if (!host || this.phase !== 'race') return; this.finish(); break;
       case 'lobby': if (!host || this.phase !== 'results') return; this.toLobby(); break;
       case 'full': for (const c of msg.cars) if (this.controls(m, c.id)) { const k = this.cars.get(c.id); if (k) k.full = c.data; } return;
@@ -211,7 +224,8 @@ export class Room {
     for (const o of this.members.values()) if (!list.includes(o as PlayerInfo)) { o.racing = false; o.slot = s++; }
     const lightsAt = t + this.cx.gridMs, offAt = lightsAt + LIGHTS * 1000 + 400 + Math.random() * 2200;
     this.start = { lightsAt, offAt };
-    this.race = new Race(this.cx.track, list.map((o) => ({ id: o.id, s: gridSpot(this.cx.track, o.slot).s })), this.options.laps, offAt / 1000, this.cx.wheels, this.cx.zoneIdeal);
+    const { track, zoneIdeal } = this.cx.course(this.options.track)!;
+    this.race = new Race(track, list.map((o) => ({ id: o.id, s: gridSpot(track, o.slot).s })), this.options.laps, offAt / 1000, this.cx.wheels, zoneIdeal);
     this.results = null;
     this.overAt = 0;
     this.phase = 'race';
@@ -260,7 +274,7 @@ export class Room {
   /** Latido (10 veces por segundo). Devuelve false si la sala se ha quedado vacía. */
   tick(): boolean {
     const t = this.cx.now();
-    for (const m of [...this.members.values()]) if (!m.conn && t - m.lostAt > this.cx.reconnectMs) this.remove(m);
+    for (const m of [...this.members.values()]) if (!m.conn && t - m.lostAt > this.cx.reconnectMs * (this.loading(m) ? 2 : 1)) this.remove(m);
     if (this.members.size === 0) return false;
     if (this.race) {
       if (t - this.lastStandings >= 250) { this.lastStandings = t; this.broadcast({ t: 'standings', rows: this.race.standings() }); }

@@ -4,9 +4,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { WebSocketServer, type WebSocket, type RawData } from 'ws';
 import { DelayQueue, type NetSimConfig, type ServerMsg, parseClientMsg, decodeState, PROTOCOL_VERSION, ROOM_CODE_RE, STATE_BYTES, MSG_STATE } from '@v10/shared';
-import { computeRacingLine, computeSpeedProfile, createSierra, cutZoneIdealTimes, type Track } from '@v10/track';
+import { computeRacingLine, computeSpeedProfile, createCircuit, cutZoneIdealTimes, TRACK_IDS, zoneTimes, type Track } from '@v10/track';
 import { carConfig } from '../../../config/car.config';
-import { Room, type Conn, type Member, type RoomContext } from './room';
+import { Room, type Conn, type Member, type RoomContext, type Course } from './room';
 
 export interface ServerOptions {
   port: number;
@@ -17,6 +17,8 @@ export interface ServerOptions {
   log?: (msg: string) => void;
   /** Circuito (por defecto, Sierra 125) y tiempos; los tests los acortan. */
   track?: Track;
+  /** Prepara todos los circuitos poco a poco tras arrancar, sin molestar a una carrera en marcha. */
+  warm?: boolean;
   reconnectMs?: number;
   gridMs?: number;
 }
@@ -46,13 +48,23 @@ export function createGameServer(opts: ServerOptions) {
   const log = opts.log ?? (() => {});
   const rooms = new Map<string, Room>();
   const now = () => Date.now();
-  const track = opts.track ?? createSierra();
-  const line = computeRacingLine(track);
+  // Los circuitos se construyen la primera vez que alguien los elige y se quedan en memoria
+  const courses = new Map<string, Course>();
+  function course(id: string): Course | null {
+    let c = courses.get(id);
+    if (!c && TRACK_IDS.includes(id)) {
+      const track = (id === 'sierra' && opts.track) || createCircuit(id);
+      const line = zoneTimes(id) ? null : computeRacingLine(track);
+      c = { track, zoneIdeal: line ? cutZoneIdealTimes(track, computeSpeedProfile(track, carConfig, 0.92, line), line.ds) : zoneTimes(id)! };
+      courses.set(id, c);
+    }
+    return c ?? null;
+  }
+  course('sierra');
   const a = carConfig.wheelbase * (1 - carConfig.frontWeight), b = carConfig.wheelbase * carConfig.frontWeight;
   const cx: RoomContext = {
-    track, log, now,
+    course, log, now,
     wheels: [[carConfig.trackFront / 2, a], [-carConfig.trackFront / 2, a], [carConfig.trackRear / 2, -b], [-carConfig.trackRear / 2, -b]],
-    zoneIdeal: cutZoneIdealTimes(track, computeSpeedProfile(track, carConfig, 0.92, line), line.ds),
     reconnectMs: opts.reconnectMs ?? 30000,
     gridMs: opts.gridMs ?? 4000,
     random: Math.random,
@@ -74,6 +86,9 @@ export function createGameServer(opts: ServerOptions) {
   const httpServer = http.createServer((req, res) => {
     let name = '/';
     try { name = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname); } catch { /* dirección rota: la portada */ }
+    // El circuito de una sala, para que el navegador cargue directamente el suyo
+    const ask = /^\/api\/sala\/([A-Z]{5})$/.exec(name);
+    if (ask) { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ track: rooms.get(ask[1])?.options.track ?? null })); return; }
     const asset = name.startsWith('/assets/');
     // Una ruta que no existe es la aplicación; un archivo con huella que falta, un 404
     const f = files.get(name) ?? (asset ? undefined : files.get('/index.html'));
@@ -134,7 +149,7 @@ export function createGameServer(opts: ServerOptions) {
       if (msg.v !== PROTOCOL_VERSION) { p.send({ t: 'error', reason: 'bad_version' }); return; }
       if (!ROOM_CODE_RE.test(msg.room)) { p.send({ t: 'error', reason: 'bad_room' }); return; }
       let room = rooms.get(msg.room);
-      if (!room) { room = new Room(msg.room, cx); rooms.set(msg.room, room); }
+      if (!room) { room = new Room(msg.room, cx, msg.track); rooms.set(msg.room, room); }
       const m = room.join(p, msg);
       if (!m) { p.send({ t: 'error', reason: 'full' }); return; }
       p.room = room; p.member = m;
@@ -146,6 +161,14 @@ export function createGameServer(opts: ServerOptions) {
   const ticker = setInterval(() => { for (const [code, r] of rooms) if (!r.tick()) rooms.delete(code); }, 100);
   const heart = setInterval(() => { for (const p of sessions) { if (!p.alive) p.ws.terminate(); else { p.alive = false; p.ws.ping(); } } }, HEARTBEAT_MS);
 
+  // Construir un circuito ocupa al servidor unas décimas: mejor hecho antes de que alguien lo elija
+  const pending = opts.warm ? TRACK_IDS.filter((id) => id !== 'sierra') : [];
+  const warmer = pending.length ? setInterval(() => {
+    if ([...rooms.values()].some((r) => r.phase === 'race')) return;
+    course(pending.pop()!);
+    if (!pending.length) clearInterval(warmer!);
+  }, 2000) : null;
+
   return {
     rooms,
     listen(): Promise<number> {
@@ -155,6 +178,7 @@ export function createGameServer(opts: ServerOptions) {
       }));
     },
     close(): Promise<void> {
+      if (warmer) clearInterval(warmer);
       clearInterval(ticker); clearInterval(heart);
       for (const c of wss.clients) c.terminate();
       return new Promise((resolve) => { wss.close(); httpServer.close(() => resolve()); });

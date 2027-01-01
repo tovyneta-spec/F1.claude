@@ -1,6 +1,7 @@
 /** Fase 16: los 52 circuitos con la silueta de las provincias. */
 import { describe, expect, test } from 'vitest';
-import { PROVINCES, createProvince, type Projection } from '@v10/track';
+import { PROVINCES, computeRacingLine, computeSpeedProfile, createProvince, cutZoneIdealTimes, trackOutline, zoneTimes, type Projection } from '@v10/track';
+import { carConfig } from '../../config/car.config';
 import { driveLap } from './autodrive';
 
 test('50 provincias, Ceuta y Melilla, sin repetir', () => {
@@ -8,6 +9,15 @@ test('50 provincias, Ceuta y Melilla, sin repetir', () => {
   expect(PROVINCES.map((p) => Number(p.ine)).sort((a, b) => a - b)).toEqual(Array.from({ length: 52 }, (_, i) => i + 1));
   expect(() => createProvince('sierra')).toThrow();
 });
+
+test('los tiempos de atajo guardados son los que salen de la trazada ideal', () => {
+  for (const id of ['madrid', 'toledo', 'ceuta']) {
+    const t = createProvince(id), l = computeRacingLine(t), z = cutZoneIdealTimes(t, computeSpeedProfile(t, carConfig, 0.92, l), l.ds);
+    expect(zoneTimes(id)!.length, id).toBe(z.length);
+    z.forEach((v, k) => expect(zoneTimes(id)![k], `${id}: repite tools/provincias/zonas.ts`).toBeCloseTo(v, 2));
+  }
+});
+test('siluetas del selector', () => { for (const id of ['sierra', 'madrid']) { const o = trackOutline(id); expect(o.d).toMatch(/^M/); expect(o.box[2]).toBeGreaterThan(100); } });
 
 describe.each(PROVINCES.map((p) => [p.name, p.id]))('%s', (name, id) => {
   const track = createProvince(id), n = track.n, L = track.length, m = track.meta;

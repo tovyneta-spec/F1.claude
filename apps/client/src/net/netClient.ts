@@ -64,7 +64,7 @@ export class NetClient {
   private readonly tokenKey: string;
   private lostAt = 0;
 
-  constructor(readonly room: string, private name: string, private livery: number | null, private netsimSpec: string | null = null, direct = true) {
+  constructor(readonly room: string, private name: string, private livery: number | null, private netsimSpec: string | null = null, direct = true, private readonly track = 'sierra') {
     this.tokenKey = `v10club.sala.${room}`;
     this.worker = new Worker(new URL('./net.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (ev: MessageEvent<WorkerOut>) => this.fromWorker(ev.data);
@@ -113,7 +113,7 @@ export class NetClient {
 
   private fromWorker(m: WorkerOut) {
     switch (m.type) {
-      case 'open': this.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, room: this.room, name: this.name, livery: this.livery, token: sessionStorage.getItem(this.tokenKey) } satisfies ClientMsg)); break;
+      case 'open': this.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, room: this.room, name: this.name, livery: this.livery, token: sessionStorage.getItem(this.tokenKey), track: this.track } satisfies ClientMsg)); break;
       case 'close': {
         if (this.status === 'error' || this.status === 'closed') break;
         const now = performance.now();

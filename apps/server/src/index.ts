@@ -13,6 +13,7 @@ const server = createGameServer({
   port,
   staticDir: fs.existsSync(dist) ? dist : undefined,
   netsim,
+  warm: true,
   log: (m) => console.log(new Date().toISOString().slice(11, 19), m),
 });
 server.listen().then((p) => {

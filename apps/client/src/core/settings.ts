@@ -27,6 +27,8 @@ export interface Settings {
   camera: CameraMode;
   /** En las salas, datos directos de un jugador a otro (los demás pueden ver la IP). */
   direct: boolean;
+  /** Circuito elegido para el contrarreloj y las salas que crees. */
+  track: string;
   /** Decoración preferida (índice de LIVERIES). */
   livery: number;
 }
@@ -38,7 +40,7 @@ const DEFAULTS: Settings = {
   volumes: { master: 0.7, engine: 0.8, effects: 0.8 },
   level: 'principiante', guided: false,
   aids: { abs: true, tc: true, esc: true, autoShift: true },
-  line: true, ghost: true, compound: 'medium', camera: 'chase', direct: true, livery: 0,
+  line: true, ghost: true, compound: 'medium', camera: 'chase', direct: true, track: 'sierra', livery: 0,
 };
 
 export function loadSettings(): Settings {

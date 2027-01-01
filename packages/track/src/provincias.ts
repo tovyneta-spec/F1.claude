@@ -1,6 +1,8 @@
 import { periodicCubic } from './builder';
 import { buildPathLayout, curvature, gauss, resample, type PathCorner, type PathLayoutSpec, type PathPlan, type PathZone } from './pathLayout';
 import { PROVINCES, type ProvinceData } from './provincias.data';
+import { PROVINCE_ZONES } from './provincias.zonas';
+import { SIERRA, createSierra } from './circuit';
 import type { Track } from './track';
 
 /** Longitud de la vuelta en todas las provincias (m). */
@@ -12,13 +14,34 @@ const COLORS = ['#43a5b6', '#c27a49', '#56a889', '#d59a36', '#dd7157', '#438da5'
 /** Desnivel (m) de cada paisaje respecto a la cota media. Inventado: no es el relieve real. */
 const RELIEF: Record<ProvinceData['land'], number> = { meseta: 5, costa: 8, isla: 12, 'montaña': 14 };
 
+/** Circuitos que se pueden elegir. */
+export const TRACK_IDS = ['sierra', ...PROVINCES.map((p) => p.id)];
+export const provinceOf = (id: string) => PROVINCES.find((p) => p.id === id);
+export const trackName = (id: string) => provinceOf(id)?.name ?? 'Sierra 125';
+export function createCircuit(id: string): Track { return id === 'sierra' ? createSierra() : createProvince(id); }
+/** Tiempo ideal de cada atajo vigilado, calculado de antemano: al servidor le ahorra la trazada ideal (null en Sierra 125). */
+export const zoneTimes = (id: string): number[] | null => PROVINCE_ZONES[id] ?? null;
+
+/** Puntos guardados de una provincia, en metros del mapa (x a la derecha, y hacia abajo). */
+function savedPoints(p: ProvinceData): [number, number][] {
+  const d2 = p.d.split(' ').map(Number), pts: [number, number][] = [[0, 0]];
+  for (let i = 0, x = 0, y = 0, u = 0, v = 0; i < d2.length; i += 2) { u += d2[i]; v += d2[i + 1]; x += u; y += v; pts.push([x * 0.02, y * 0.02]); }
+  return pts;
+}
+/** Silueta del circuito como `d` de SVG, con la caja que ocupa. Empieza en la meta. */
+export function trackOutline(id: string): { d: string; box: [number, number, number, number]; start: [number, number] } {
+  const p = provinceOf(id);
+  const pts = p ? savedPoints(p) : [], nums = p ? pts.flat() : SIERRA.d.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < nums.length; i += 2) { x0 = Math.min(x0, nums[i]); x1 = Math.max(x1, nums[i]); y0 = Math.min(y0, nums[i + 1]); y1 = Math.max(y1, nums[i + 1]); }
+  return { d: p ? `M${pts.map((q) => q.map(Math.round).join(' ')).join('L')}Z` : SIERRA.d, box: [x0, y0, x1 - x0, y1 - y0], start: p ? [0, 0] : SIERRA.start! };
+}
+/** Número de curvas, sin construir la pista. */
+export const cornerCount = (id: string): number => { const p = provinceOf(id); return p ? planProvince(p).corners.length : SIERRA.corners.length; };
+
 /** Trazado guardado → polilínea en metros (mundo: derecha del mapa = −X, abajo = −Z) con sus curvas. */
 function planProvince(p: ProvinceData): PathPlan {
-  const d2 = p.d.split(' ').map(Number), pts = [[0, 0]];
-  for (let i = 0, a = [0, 0], v = [0, 0]; i < d2.length; i += 2) {
-    v = [v[0] + d2[i], v[1] + d2[i + 1]]; a = [a[0] + v[0], a[1] + v[1]];
-    pts.push([a[0] * -0.02, a[1] * -0.02]);
-  }
+  const pts = savedPoints(p).map(([x, y]) => [-x, -y]);
   // Curva suave por los puntos guardados (cada 10 m) y un alisado corto que quita los saltos de curvatura entre ellos
   const n0 = pts.length, sx = periodicCubic(pts.map((q, s) => ({ s, y: q[0] })), n0), sz = periodicCubic(pts.map((q, s) => ({ s, y: q[1] })), n0);
   const u = Array.from({ length: n0 * 5 }, (_, i) => i / 5), r = resample(gauss(u.map(sx), 2.5), gauss(u.map(sz), 2.5), STEP), f = LENGTH / r.total;

@@ -110,12 +110,12 @@ export function periodicCubic(keys: { s: number; y: number }[], total: number): 
   const K = keys.slice().sort((a, b) => a.s - b.s);
   const n = K.length;
   const at = (k: number) => { const q = ((k % n) + n) % n; const wrap = Math.floor(k / n); return { s: K[q].s + wrap * total, y: K[q].y }; };
-  const tan = (k: number) => { const a = at(k - 1), b = at(k + 1); return (b.y - a.y) / (b.s - a.s); };
+  const T = K.map((_, k) => { const a = at(k - 1), b = at(k + 1); return (b.y - a.y) / (b.s - a.s); });
+  const tan = (k: number) => T[((k % n) + n) % n];
   return (s: number) => {
-    let ss = ((s % total) + total) % total;
-    let k = n - 1;
-    for (let i = 0; i < n; i++) if (K[i].s <= ss) k = i;
-    if (ss < K[0].s) k = -1; // entre la última clave (vuelta anterior) y la primera
+    const ss = ((s % total) + total) % total;
+    let k = -1; // antes de la primera clave: viene de la última de la vuelta anterior
+    for (let lo = 0, hi = n - 1; lo <= hi;) { const m = (lo + hi) >> 1; if (K[m].s <= ss) { k = m; lo = m + 1; } else hi = m - 1; }
     const a = at(k), b = at(k + 1);
     const h = b.s - a.s, t = (ss - a.s) / h;
     const t2 = t * t, t3 = t2 * t;

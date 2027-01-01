@@ -23,6 +23,6 @@ for f in sys.argv[1:]:
     c = sqlite3.connect(f); t, = c.execute('select table_name from gpkg_contents').fetchone()
     for i, name, g in c.execute(f'select id_prov, rotulo, geom from "{t}" where fecha_baja is null'):
         rs = sorted(rings(g), key=area, reverse=True)
-        out[i] = {'rotulo': name, 'piezas': len(rs), 'parte': round(area(rs[0]) / sum(map(area, rs)), 3), 'borde': rs[0]}
+        out[i] = {'rotulo': name, 'piezas': len(rs), 'parte': round(area(rs[0]) / sum(map(area, rs)), 3), 'borde': rs[0], 'islas': [r for r in rs[1:] if area(r) > 0.004]}
 json.dump(dict(sorted(out.items())), open(os.path.join(os.path.dirname(__file__), 'bordes.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
-for i, p in sorted(out.items()): print(i, p['rotulo'], len(p['borde']), 'puntos', p['parte'])
+for i, p in sorted(out.items()): print(i, p['rotulo'], len(p['borde']), 'puntos', p['parte'], len(p['islas']))

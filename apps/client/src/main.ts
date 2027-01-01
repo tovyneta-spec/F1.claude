@@ -6,7 +6,7 @@ import './ui/style.css';
 import * as THREE from 'three';
 import { Vehicle, KeyboardFilter, type VehicleInput } from '@v10/physics';
 import { V3, Quat } from '@v10/shared';
-import { createSierra, createProvince, createTestTrack, PROVINCES, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, Coach, gridSpot, type Projection } from '@v10/track';
+import { createCircuit, createTestTrack, provinceOf, trackName, TRACK_IDS, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, Coach, gridSpot, type Projection } from '@v10/track';
 import { BotField, botProfile, STAND_IN, type Outsider } from '@v10/ai';
 import { beginnerConfig, carConfig } from '../../../config/car.config';
 import { Input } from './core/input';
@@ -33,6 +33,7 @@ import { MainMenu } from './ui/menu';
 import { Studio } from './render/studio';
 import { Podium, parked, type Winner } from './render/podium';
 import { Lobby, hex } from './ui/lobby';
+import { TrackPicker, RECORD_PREFIX } from './ui/trackPicker';
 import { RaceHud } from './ui/raceHud';
 import { NetClient } from './net/netClient';
 import { RemoteCars } from './net/remoteCars';
@@ -42,13 +43,26 @@ const DT = 1 / 120;
 const app = document.getElementById('app')!;
 
 // ── Mundo ────────────────────────────────────────────────────────────────
-// ?pista=madrid: la silueta de una provincia (contrarreloj; las salas siguen en Sierra 125). ?pista=pruebas: el óvalo de pruebas de las fases 2-4.
+// En una sala, el circuito que ha elegido el anfitrión; fuera, ?pista=madrid o el último elegido. ?pista=pruebas: el óvalo de pruebas de las fases 2-4.
 const params = new URLSearchParams(location.search);
-const pista = params.get('pista'), province = location.hash.startsWith('#/sala/') ? undefined : PROVINCES.find((p) => p.id === pista);
-const track = province ? createProvince(province.id) : pista === 'pruebas' ? createTestTrack() : createSierra();
+const settings = loadSettings();
+// #/sala/ABCDE entra en una sala
+const roomMatch = /^#\/sala\/([A-Za-z]{5})$/.exec(location.hash);
+const room = roomMatch && ROOM_CODE_RE.test(roomMatch[1].toUpperCase()) ? roomMatch[1].toUpperCase() : null;
+const known = (id: unknown): id is string => typeof id === 'string' && TRACK_IDS.includes(id);
+const ROOM_TRACK = `v10club.pista.${room}`;
+/** El circuito de la sala según el servidor; si no contesta, el último que se supo. Nulo: la sala es nueva. */
+async function roomTrack(): Promise<string | null> {
+  const last = sessionStorage.getItem(ROOM_TRACK);
+  try {
+    const r = await fetch(`/api/sala/${room}`, { signal: AbortSignal.timeout(4000) }), id = ((await r.json()) as { track: string | null }).track;
+    return known(id) ? id : null;
+  } catch { return last; }
+}
+const pista = params.get('pista'), trackId = [room && (await roomTrack()), pista, settings.track].find(known) ?? 'sierra', province = pista === 'pruebas' ? undefined : provinceOf(trackId);
+const track = pista === 'pruebas' ? createTestTrack() : createCircuit(trackId);
 const idealLine = computeRacingLine(track);
 const profile = computeSpeedProfile(track, carConfig, 0.92, idealLine);
-const settings = loadSettings();
 const benchmark = params.has('bench');
 /** Pruebas automáticas: sin resolución dinámica, sin detección y sin guardar récords. */
 const scripted = params.has('auto') || params.has('fast') || benchmark;
@@ -102,11 +116,9 @@ const carVisual: CarVisual = {
   get resetAge() { return simTime - lastReset; },
 };
 
-// ── Red: #/sala/ABCDE entra en una sala ─────────────────────────
-const roomMatch = /^#\/sala\/([A-Za-z]{5})$/.exec(location.hash);
-const room = roomMatch && ROOM_CODE_RE.test(roomMatch[1].toUpperCase()) ? roomMatch[1].toUpperCase() : null;
+// ── Red ──────────────────────────────────────────────────────────────────
 window.addEventListener('hashchange', () => location.reload());
-const net = room ? new NetClient(room, params.get('nombre') ?? localStorage.getItem(NAME_KEY) ?? '', settings.livery, params.get('netsim'), settings.direct && params.get('directo') !== '0') : null;
+const net = room ? new NetClient(room, params.get('nombre') ?? localStorage.getItem(NAME_KEY) ?? '', settings.livery, params.get('netsim'), settings.direct && params.get('directo') !== '0', trackId) : null;
 const remotes = net ? new RemoteCars(env.scene, car, net, quality) : null;
 
 // ── Interfaz ─────────────────────────────────────────────────────────────
@@ -147,12 +159,25 @@ function applySettings() {
   if (!scripted) saveSettings(settings);
 }
 const leaveRoom = () => { net!.leave(); setTimeout(() => goToRoom(null), 150); };
-const lobby = net ? new Lobby(app, net, { leave: leaveRoom, settings: () => pause.toggle() }) : null;
+/** Otro circuito es otro mundo entero: se recarga la página con él. */
+function loadCircuit(id: string) {
+  const s = document.createElement('div');
+  s.id = 'splash'; s.innerHTML = `<b>${trackName(id).toUpperCase()}</b><span>Preparando el circuito…</span>`;
+  document.body.append(s);
+  setTimeout(() => location.reload(), 60); // lo justo para que se pinte y salga lo pendiente
+}
+const picker = new TrackPicker(app, (id) => {
+  settings.track = id;
+  if (!scripted) saveSettings(settings);
+  if (net) { if (net.state && id !== net.state.options.track) net.command({ t: 'options', options: { ...net.state.options, track: id } }); }
+  else if (id !== trackId) loadCircuit(id);
+});
+const lobby = net ? new Lobby(app, net, { leave: leaveRoom, settings: () => pause.toggle(), circuit: () => picker.open(net.state?.options.track ?? trackId, 'Correr aquí') }) : null;
 const raceHud = net ? new RaceHud(app, net) : null;
 const timer = new LapTimer(track, cutZoneIdealTimes(track, profile, idealLine.ds));
 
 // ── Contrarreloj: récord y fantasma, guardados en este navegador ─────────
-const RECORD_KEY = `v10club.record.${track.meta.name}.${Math.round(track.length)}.v1`;
+const RECORD_KEY = `${RECORD_PREFIX}${track.meta.name}.${Math.round(track.length)}.v1`;
 const ghost = net ? null : new Ghost(env.scene, car);
 try {
   const saved = scripted && !params.has('record') ? null : JSON.parse(localStorage.getItem(RECORD_KEY) ?? 'null');
@@ -177,6 +202,8 @@ const menu = !studio || params.get('pista') ? null : new MainMenu(app, settings,
   },
   level: (l) => { settings.level = l; applySettings(); },
   settings: () => pause.toggle(),
+  track: trackId,
+  circuit: () => picker.open(trackId, 'Elegir circuito'),
   livery: (i) => { setLivery(i); settings.livery = i; applySettings(); },
   compound: (c) => { car.compound = c; settings.compound = c; applySettings(); },
   record: () => (timer.best ? fmtTime(timer.best.time) : null),
@@ -273,11 +300,20 @@ function setWatching(on: boolean) {
   rig.set(on ? 'tv' : settings.camera);
 }
 
+let reloading = false;
 if (net && remotes && lobby && field) {
   net.onJoin = (p) => { remotes.add(p); if (p.id !== net.myId && net.state?.phase === 'race') hud.toast(`${p.name} ha entrado`, 1800); };
   net.onLeave = (p) => { remotes.remove(p.id); field.remove(p.id); if (p.id !== net.myId && !p.bot) hud.toast(`${p.name} ha salido`, 1800); };
   net.onChat = () => lobby.chat(net.chat);
   net.onState = (st: RoomState, prev) => {
+    // El anfitrión ha elegido otro circuito: a cargarlo. El servidor nos guarda el sitio mientras tanto
+    if (st.options.track !== trackId) {
+      if (reloading || !known(st.options.track)) return;
+      reloading = true;
+      sessionStorage.setItem(ROOM_TRACK, st.options.track);
+      loadCircuit(st.options.track);
+      return;
+    }
     // Sala recién creada por un principiante: bots que esperan (una vez; luego decide el anfitrión)
     if (st.phase === 'lobby' && net.isHost && st.players.length === 1 && settings.level === 'principiante' && !sessionStorage.getItem(`v10club.bots.${room}`)) {
       sessionStorage.setItem(`v10club.bots.${room}`, '1');
@@ -312,6 +348,7 @@ if (net && remotes && lobby && field) {
     setWatching(st.phase === 'race' && !me?.racing);
     carView.root.visible = !watching && !podium;
     syncAids();
+    if (st.phase !== 'lobby' || !net.isHost) picker.close();
     lobby.update(st);
     if (pause.visible) pause.render();
   };

@@ -8,7 +8,7 @@ import { DIFFICULTIES, type Difficulty } from '../bots';
  *   byte del identificador (a quien ya lo recibe directo, 1 de cada 4).
  */
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 export const STATE_RATE_HZ = 60;
 /** De los coches que ya llegan directos, el servidor reenvía uno de cada tantos estados, como respaldo. */
 export const BACKUP_EVERY = 4;
@@ -30,6 +30,8 @@ export interface PlayerInfo {
   connected: boolean;
   /** Corre la carrera en curso (quien entra a mitad espera como espectador). */
   racing: boolean;
+  /** Tiene cargado otro circuito: está recargando con el que ha elegido el anfitrión. */
+  loading: boolean;
   bot: boolean;
 }
 
@@ -37,6 +39,8 @@ export interface PlayerInfo {
 export interface AidRules { abs: boolean; tc: boolean; esc: boolean; autoShift: boolean; line: boolean; /** Modo principiante: frenada automática, apoyo de dirección y vuelta sola a la pista. */ beginner: boolean }
 
 export interface RaceOptions {
+  /** Circuito: 'sierra' o el identificador de una provincia. */
+  track: string;
   laps: number;
   collisions: boolean;
   aids: AidRules;
@@ -46,7 +50,7 @@ export interface RaceOptions {
 }
 export const MAX_BOTS = 9;
 export const MAX_LAPS = 30;
-export const DEFAULT_OPTIONS: RaceOptions = { laps: 5, collisions: true, aids: { abs: true, tc: true, esc: true, autoShift: true, line: true, beginner: true }, bots: 0, difficulty: 'media' };
+export const DEFAULT_OPTIONS: RaceOptions = { track: 'sierra', laps: 5, collisions: true, aids: { abs: true, tc: true, esc: true, autoShift: true, line: true, beginner: true }, bots: 0, difficulty: 'media' };
 
 /** Sala de espera → semáforo y carrera → resultados → sala de espera. */
 export type RoomPhase = 'lobby' | 'race' | 'results';
@@ -96,7 +100,9 @@ export interface Handover { id: number; state: CarState | null; full: number[] |
 export interface ChatLine { id: number; name: string; color: number; text: string }
 
 export type ClientMsg =
-  | { t: 'hello'; v: number; room: string; name: string; livery: number | null; token: string | null }
+  | { t: 'hello'; v: number; room: string; name: string; livery: number | null; token: string | null;
+      /** Circuito que tiene cargado; si la sala es nueva, se corre en él. */
+      track: string }
   | { t: 'ping'; c: number }
   | { t: 'profile'; name: string; livery: number }
   | { t: 'ready'; on: boolean }
@@ -225,6 +231,9 @@ export function decodeState(buf: ArrayBuffer, out: CarState = newCarState()): Ca
 const cleanName = (v: string) => v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 20);
 const isLivery = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < LIVERIES.length;
 
+/** Solo la forma: si el circuito existe, lo comprueba el servidor. */
+export const isTrackId = (v: unknown): v is string => typeof v === 'string' && /^[a-z-]{2,24}$/.test(v);
+
 function parseOptions(v: unknown): RaceOptions | null {
   const o = v as RaceOptions | null;
   if (!o || typeof o !== 'object' || !Number.isInteger(o.laps) || o.laps < 1 || o.laps > MAX_LAPS || typeof o.collisions !== 'boolean') return null;
@@ -233,7 +242,8 @@ function parseOptions(v: unknown): RaceOptions | null {
   const aids = {} as AidRules;
   for (const k of ['abs', 'tc', 'esc', 'autoShift', 'line', 'beginner'] as const) { if (typeof a[k] !== 'boolean') return null; aids[k] = a[k]; }
   if (!Number.isInteger(o.bots) || o.bots < 0 || o.bots > MAX_BOTS || !Object.hasOwn(DIFFICULTIES, String(o.difficulty))) return null;
-  return { laps: o.laps, collisions: o.collisions, aids, bots: o.bots, difficulty: o.difficulty };
+  if (!isTrackId(o.track)) return null;
+  return { track: o.track, laps: o.laps, collisions: o.collisions, aids, bots: o.bots, difficulty: o.difficulty };
 }
 
 /** Valida un mensaje JSON de cliente (el servidor no se fía de nada). */
@@ -246,7 +256,7 @@ export function parseClientMsg(text: string): ClientMsg | null {
     case 'ping': return typeof o.c === 'number' && Number.isFinite(o.c) ? { t: 'ping', c: o.c } : null;
     case 'hello':
       if (typeof o.v !== 'number' || typeof o.room !== 'string' || typeof o.name !== 'string') return null;
-      return { t: 'hello', v: o.v, room: o.room, name: cleanName(o.name), livery: isLivery(o.livery) ? o.livery : null, token: typeof o.token === 'string' ? o.token.slice(0, 64) : null };
+      return { t: 'hello', v: o.v, room: o.room, name: cleanName(o.name), livery: isLivery(o.livery) ? o.livery : null, token: typeof o.token === 'string' ? o.token.slice(0, 64) : null, track: isTrackId(o.track) ? o.track : 'sierra' };
     case 'profile': return typeof o.name === 'string' && isLivery(o.livery) ? { t: 'profile', name: cleanName(o.name), livery: o.livery } : null;
     case 'ready': return typeof o.on === 'boolean' ? { t: 'ready', on: o.on } : null;
     case 'options': { const options = parseOptions(o.options); return options ? { t: 'options', options } : null; }

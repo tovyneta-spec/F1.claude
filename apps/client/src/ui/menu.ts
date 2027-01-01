@@ -1,7 +1,9 @@
 import { LIVERIES, ROOM_CODE_RE, randomRoomCode } from '@v10/shared';
 import type { CompoundId } from '../../../../config/car.config';
 import type { Level, Settings } from '../core/settings';
+import { trackName } from '@v10/track';
 import { esc, hex } from './lobby';
+import { outlineSvg } from './trackPicker';
 import { NAME_KEY, goToRoom } from './pause';
 
 export type Screen = 'main' | 'garage' | null;
@@ -13,6 +15,9 @@ export interface MenuActions {
   guide(): void;
   level(l: Level): void;
   settings(): void;
+  /** Circuito cargado, y abrir el selector. */
+  track: string;
+  circuit(): void;
   livery(i: number): void;
   compound(c: CompoundId): void;
   /** Mejor vuelta guardada, ya escrita, o null. */
@@ -47,12 +52,13 @@ export class MainMenu {
         <div class="cap">Nivel</div>
         <div class="levels">${([['principiante', 'Principiante'], ['experto', 'Experto']] as const).map(([v, n]) => `<button data-level="${v}" class="${v === this.settings.level ? 'on' : ''}">${n}</button>`).join('')}</div>
         <div class="lvl">${easy ? 'El coche frena solo antes de las curvas y te ayuda a no salirte' : 'Frenas y giras tú, con las ayudas que elijas en Ajustes'}</div>
+        <button class="go circuit">${outlineSvg(this.act.track)}<b>${esc(trackName(this.act.track))}</b><span>Cambiar de circuito</span></button>
         ${easy ? `<button class="go learn ${this.settings.guided ? '' : 'new'}"><b>Vuelta guiada</b><span>Aprende a conducir en dos minutos</span></button>` : ''}
         <button class="go create"><b>Crear sala</b><span>Con amigos, con bots o con los dos</span></button>
         <div class="joinrow"><input class="code" maxlength="5" placeholder="CÓDIGO" aria-label="Código de sala"><button class="act join">Entrar en una sala</button></div>
         <button class="go solo"><b>Contrarreloj</b><span>${rec ? `Tu mejor vuelta: ${rec}` : 'Tú solo contra el reloj'}</span></button>
-        <button class="go garage"><b>Garaje</b><span><i style="background:${hex(LIVERIES[this.settings.livery].base)}"></i>${esc(LIVERIES[this.settings.livery].team)}</span></button>
-        <button class="go set"><b>Ajustes</b><span>Gráficos, sonido, ayudas y teclas</span></button>
+        <div class="pair"><button class="go garage"><b>Garaje</b><span><i style="background:${hex(LIVERIES[this.settings.livery].base)}"></i>${esc(LIVERIES[this.settings.livery].team)}</span></button>
+        <button class="go set"><b>Ajustes</b><span>Gráficos, sonido y teclas</span></button></div>
       </div>`;
     const code = this.root.querySelector<HTMLInputElement>('.code')!;
     const join = () => { const c = code.value.trim().toUpperCase(); if (ROOM_CODE_RE.test(c)) goToRoom(c); else { code.classList.add('bad'); code.focus(); } };
@@ -64,6 +70,7 @@ export class MainMenu {
     this.root.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { this.act.level(b.dataset.level as Level); this.render(); }));
     this.root.querySelector(".learn")?.addEventListener('click', () => this.act.guide());
     this.on('.solo', () => this.act.drive());
+    this.on('.circuit', () => this.act.circuit());
     this.on('.garage', () => this.open('garage'));
     this.on('.set', () => this.act.settings());
   }

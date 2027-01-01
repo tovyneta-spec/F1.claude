@@ -1,4 +1,6 @@
 import { DIFFICULTIES, LIVERIES, MAX_BOTS, MAX_LAPS, type Difficulty, type AidRules, type ChatLine, type RaceOptions, type RoomState } from '@v10/shared';
+import { trackName } from '@v10/track';
+import { outlineSvg } from './trackPicker';
 import type { NetClient } from '../net/netClient';
 import { fmtTime } from './hud';
 
@@ -14,7 +16,7 @@ export class Lobby {
   /** Se ha elegido nombre o decoración (para recordarlos). */
   onProfile: ((name: string, livery: number) => void) | null = null;
 
-  constructor(parent: HTMLElement, private net: NetClient, private actions: { leave(): void; settings(): void }) {
+  constructor(parent: HTMLElement, private net: NetClient, private actions: { leave(): void; settings(): void; circuit(): void }) {
     this.root.className = 'lobby';
     this.root.innerHTML = `
       <div class="box">
@@ -36,6 +38,7 @@ export class Lobby {
           </section>
           <section>
             <div class="cap">Carrera <span class="who"></span></div>
+            <button class="circuit"></button>
             <div class="row"><span>Vueltas</span><span class="step"><button data-laps="-1">−</button><b class="nlaps"></b><button data-laps="1">+</button></span></div>
             <div class="row"><span>Bots</span><span class="step"><button data-bots="-1">−</button><b class="nbots"></b><button data-bots="1">+</button></span></div>
             <div class="row"><span>Dificultad</span><button class="tog wide" data-diff></button></div>
@@ -59,6 +62,7 @@ export class Lobby {
       if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(() => done(true), () => done(false)); else done(false);
     });
     this.q('.set').addEventListener('click', () => actions.settings());
+    this.q('.circuit').addEventListener('click', () => actions.circuit());
     this.q('.leave').addEventListener('click', () => actions.leave());
     const name = this.q<HTMLInputElement>('.name');
     name.addEventListener('change', () => this.profile({ name: name.value }));
@@ -102,7 +106,7 @@ export class Lobby {
     const humans = st.players.filter((p) => !p.bot), bots = st.players.filter((p) => p.bot);
     this.q('.count').textContent = `${humans.length}/8`;
     this.q('.botlist').innerHTML = bots.length ? `Bots: ${bots.map((p) => `<span style="border-color:${hex(p.color)}">${esc(p.name)}</span>`).join(' ')}` : '';
-    this.q('.players').innerHTML = humans.map((p) => `<div class="pl ${p.connected ? '' : 'off'}"><i style="background:${hex(p.color)}"></i><b>${esc(p.name)}${p.id === me.id ? ' <em>tú</em>' : ''}</b><span class="${p.ready || p.id === st.hostId ? 'ok' : ''}">${!p.connected ? 'Reconectando…' : p.id === st.hostId ? 'Anfitrión' : p.ready ? 'Listo' : 'Esperando'}</span></div>`).join('');
+    this.q('.players').innerHTML = humans.map((p) => `<div class="pl ${p.connected ? '' : 'off'}"><i style="background:${hex(p.color)}"></i><b>${esc(p.name)}${p.id === me.id ? ' <em>tú</em>' : ''}</b><span class="${p.ready || p.id === st.hostId ? 'ok' : ''}">${p.loading ? 'Cargando circuito…' : !p.connected ? 'Reconectando…' : p.id === st.hostId ? 'Anfitrión' : p.ready ? 'Listo' : 'Esperando'}</span></div>`).join('');
     const name = this.q<HTMLInputElement>('.name');
     if (document.activeElement !== name) name.value = me.name;
     this.q('.team').textContent = LIVERIES[me.livery].team;
@@ -110,6 +114,9 @@ export class Lobby {
     this.root.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b, i) => { b.disabled = taken.has(i); b.className = i === me.livery ? 'on' : ''; });
     const o = this.options(st);
     this.q('.who').textContent = host ? '' : '(las elige el anfitrión)';
+    const circuit = this.q<HTMLButtonElement>('.circuit');
+    if (circuit.dataset.id !== o.track) { circuit.dataset.id = o.track; circuit.innerHTML = `${outlineSvg(o.track)}<b>${esc(trackName(o.track))}</b><span></span>`; }
+    circuit.disabled = !host; circuit.querySelector('span')!.textContent = host ? 'Cambiar' : '';
     this.q('.nlaps').textContent = String(o.laps);
     this.q('.nbots').textContent = String(o.bots);
     const diff = this.q<HTMLButtonElement>('[data-diff]');
@@ -118,7 +125,7 @@ export class Lobby {
     tog(this.q('[data-opt]'), o.collisions);
     this.root.querySelectorAll<HTMLButtonElement>('[data-aid]').forEach((b) => tog(b, o.aids[b.dataset.aid as keyof AidRules]));
     this.root.querySelectorAll<HTMLButtonElement>('[data-laps], [data-bots]').forEach((b) => { b.disabled = !host; });
-    const waiting = st.players.filter((p) => p.connected && p.id !== st.hostId && !p.ready);
+    const waiting = st.players.filter((p) => p.loading || (p.connected && p.id !== st.hostId && !p.ready));
     const main = this.q<HTMLButtonElement>('.main');
     main.textContent = host ? 'Empezar carrera' : me.ready ? 'Cancelar' : 'Estoy listo';
     main.disabled = host && waiting.length > 0;
@@ -136,7 +143,7 @@ export class Lobby {
     this.results.classList.toggle('podium', first?.time != null);
     this.results.innerHTML = `
       <div class="box narrow">
-        <header><div><div class="cap">Resultados · ${st.options.laps} ${st.options.laps === 1 ? 'vuelta' : 'vueltas'}</div><div class="code">${first?.time != null ? `Gana ${esc(first.name)}` : 'Carrera terminada'}</div></div></header>
+        <header><div><div class="cap">${esc(trackName(st.options.track))} · ${st.options.laps} ${st.options.laps === 1 ? 'vuelta' : 'vueltas'}</div><div class="code">${first?.time != null ? `Gana ${esc(first.name)}` : 'Carrera terminada'}</div></div></header>
         <table><tr><th></th><th>Piloto</th><th>Tiempo</th><th>Mejor vuelta</th><th>Sanción</th></tr>${rows.map((r, i) => `
           <tr class="${r.id === this.net.myId ? 'me' : ''}"><td class="p">${r.time === null ? '–' : i + 1}</td>
           <td><i style="background:${hex(LIVERIES[r.livery].base)}"></i><b>${esc(r.name)}</b> <span class="cap">${esc(LIVERIES[r.livery].team)}</span></td>
