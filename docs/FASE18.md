@@ -16,16 +16,19 @@ Cuatro paisajes, según el tipo de provincia (`land` en `provincias.data.ts`). S
 
 ## Bots
 
-Casi todos los choques ocurrían al adelantar en curva. Ahora un bot fuera de la trazada usa la velocidad de su propio carril, no empieza
-un adelantamiento sin sitio y desiste si llega a la curva sin estar en paralelo. Una vuelta con 10 bots en las 52 provincias, antes → después:
+Casi todos los choques ocurrían al adelantar en curva. Ahora:
 
-| | Semilla 3 | Semilla 7 |
+- Fuera de la trazada, un bot usa la velocidad de su propio carril, con más prudencia si tiene tres o más coches a menos de 35 m (la salida).
+- No empieza un adelantamiento sin sitio, pero una vez lanzado lo termina.
+- Si el otro ya ha metido el coche por dentro, el de fuera levanta y le deja la curva. También ante un jugador.
+
+10 bots, sumas de todas las carreras: fase 17 → ahora.
+
+| | 3 vueltas, 18 provincias, 3 semillas | 1 vuelta, 52 provincias, semilla 7 |
 | --- | --- | --- |
-| Segundos fuera de pista (suma) | 345 → 80 | 271 → 78 |
-| Choques | 902 → 586 | 864 → 566 |
-| Adelantamientos | sin medir → 142 | 259 → 158 |
-
-El precio: adelantan menos.
+| Adelantamientos | 327 → 348 | 259 → 238 |
+| Choques | 1102 → 686 | 864 → 432 |
+| Segundos fuera de pista | 540 → 319 | 271 → 146 |
 
 Además, varios coches atascados juntos podían quedarse parados toda la carrera: ahora se recolocan en el primer hueco libre hacia atrás.
 
