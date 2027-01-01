@@ -23,7 +23,7 @@ Uso privado. Repositorio de trabajo: `f1.claude`.
 | 14 | Público en 3D que se levanta y anima al pasar los coches ([docs/FASE14.md](docs/FASE14.md)) | Aprobada |
 | 15 | Menos retraso entre jugadores: conexión directa y 60 envíos por segundo ([docs/FASE15.md](docs/FASE15.md)) | Aprobada |
 | 16 | Circuitos con la silueta de las 50 provincias, Ceuta y Melilla; bordes © Instituto Geográfico Nacional, CC BY 4.0 ([docs/FASE16.md](docs/FASE16.md)) | Aprobada |
-| 17 | Elegir provincia en el mapa de España, también en las salas; récord y fantasma por circuito ([docs/FASE17.md](docs/FASE17.md)) | Esperando visto bueno |
+| 17 | Elegir provincia en el mapa de España, también en las salas; récord y fantasma por circuito ([docs/FASE17.md](docs/FASE17.md)) | Aprobada |
 
 ## Requisitos
 
