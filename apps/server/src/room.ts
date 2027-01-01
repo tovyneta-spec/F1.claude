@@ -63,7 +63,7 @@ export class Room {
   private readonly racers = new Map<number, { name: string; livery: number }>();
   private nextId = 1;
 
-  constructor(readonly code: string, private readonly cx: RoomContext, track = 'sierra') { if (cx.course(track)) this.options.track = track; }
+  constructor(readonly code: string, private readonly cx: RoomContext, track = DEFAULT_OPTIONS.track) { if (cx.course(track)) this.options.track = track; }
 
   get connected() { return [...this.members.values()].filter((m) => m.conn); }
 

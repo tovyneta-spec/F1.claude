@@ -40,13 +40,14 @@ const DEFAULTS: Settings = {
   volumes: { master: 0.7, engine: 0.8, effects: 0.8 },
   level: 'principiante', guided: false,
   aids: { abs: true, tc: true, esc: true, autoShift: true },
-  line: true, ghost: true, compound: 'medium', camera: 'chase', direct: true, track: 'sierra', livery: 0,
+  line: true, ghost: true, compound: 'medium', camera: 'chase', direct: true, track: 'madrid', livery: 0,
 };
 
 export function loadSettings(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     if (s.autoRev !== GRAPHICS_REV) { s.autoQuality = null; s.autoRev = GRAPHICS_REV; }
+    if (s.track === 'sierra') delete s.track; // ya no está en el selector
     return { ...DEFAULTS, ...s, volumes: { ...DEFAULTS.volumes, ...s.volumes }, aids: { ...DEFAULTS.aids, ...s.aids } };
   } catch { return structuredClone(DEFAULTS); }
 }

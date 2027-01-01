@@ -6,7 +6,7 @@ import './ui/style.css';
 import * as THREE from 'three';
 import { Vehicle, KeyboardFilter, type VehicleInput } from '@v10/physics';
 import { V3, Quat } from '@v10/shared';
-import { createCircuit, createTestTrack, provinceOf, trackName, TRACK_IDS, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, Coach, gridSpot, type Projection } from '@v10/track';
+import { createCircuit, createTestTrack, provinceOf, trackName, TRACK_IDS, DEFAULT_TRACK, computeSpeedProfile, computeRacingLine, cutZoneIdealTimes, LapTimer, AutoPilot, Coach, gridSpot, type Projection } from '@v10/track';
 import { BotField, botProfile, STAND_IN, type Outsider } from '@v10/ai';
 import { beginnerConfig, carConfig } from '../../../config/car.config';
 import { Input } from './core/input';
@@ -19,7 +19,9 @@ import { buildTrackMeshes, RacingLine, rubberMarks } from './render/trackMesh';
 import { buildFurniture } from './render/track/furniture';
 import { CarModel, OWN_LOD, type CarVisual } from './render/car/carModel';
 import { CameraRig, CAMERA_NAMES } from './render/cameras';
-import { detail } from './render/pbr';
+import { detail, ground } from './render/pbr';
+import { decorate, landscapeOf } from './render/landscape';
+import { buildLandmarks } from './render/track/landmarks';
 import { Guide } from './ui/guide';
 import { Hud, fmtDelta, fmtTime } from './ui/hud';
 import type { MapDot } from './ui/minimap';
@@ -59,7 +61,7 @@ async function roomTrack(): Promise<string | null> {
     return known(id) ? id : null;
   } catch { return last; }
 }
-const pista = params.get('pista'), trackId = [room && (await roomTrack()), pista, settings.track].find(known) ?? 'sierra', province = pista === 'pruebas' ? undefined : provinceOf(trackId);
+const pista = params.get('pista'), trackId = [room && (await roomTrack()), pista, settings.track].find(known) ?? DEFAULT_TRACK, province = pista === 'pruebas' ? undefined : provinceOf(trackId);
 const track = pista === 'pruebas' ? createTestTrack() : createCircuit(trackId);
 const idealLine = computeRacingLine(track);
 const profile = computeSpeedProfile(track, carConfig, 0.92, idealLine);
@@ -71,7 +73,10 @@ if (scripted) settings.level = params.get('nivel') === 'principiante' ? 'princip
 const qp = params.get('calidad') as Quality | null;
 const autoQuality = !(qp && QUALITY_ORDER.includes(qp)) && settings.quality === 'auto';
 const quality: Quality = !autoQuality ? (qp && QUALITY_ORDER.includes(qp) ? qp : (settings.quality as Quality)) : settings.autoQuality ?? detectQuality();
-const env = new Environment(app, quality);
+const look = landscapeOf(track);
+const env = new Environment(app, quality, look);
+ground.grass.set(...look.grass); ground.field.set(...look.field); ground.crops = look.crops; ground.forest = look.forest; if (look.sea !== null) ground.sea = look.sea;
+if (province) decorate(track, nearStand);
 detail.relief = quality !== 'baja'; detail.fine = quality === 'alta';
 env.scene.add(buildTrackMeshes(track, env.quality === 'baja' ? 12 : 8));
 env.scene.add(rubberMarks(track, idealLine.offset, profile));
@@ -82,6 +87,8 @@ const park = buildPark(track, DENSITY[env.quality], env.quality, facilities.crow
 env.scene.add(park.group);
 const scenery = buildScenery(track, DENSITY[env.quality], park.blocked);
 env.scene.add(scenery.group);
+const landmarks = buildLandmarks(track, DENSITY[env.quality]);
+env.scene.add(landmarks.group);
 const decor = buildDecor(track);
 env.scene.add(decor.group);
 const racingLine = new RacingLine(track, profile, idealLine.offset);
@@ -698,9 +705,10 @@ function advance(draw: boolean) {
   menuWas = !!screen;
   ghost?.update(lapT, settings.ghost && !screen, tPos);
   const crowd = nearStand(track, proj.s, 1) || nearStand(track, proj.s, -1) ? 1 : 0.12;
-  audio.update(dt, rig.camera, rig.mode, car, podium ? [] : rivalSources(), track.meta.name === 'Sierra 125' ? (podium ? 1 : crowd) : 0, paused || !!bench, !seen && !podium);
+  audio.update(dt, rig.camera, rig.mode, car, podium ? [] : rivalSources(), track.meta.pits ? (podium ? 1 : crowd) : 0, paused || !!bench, !seen && !podium);
   scenery.update(rig.camera);
   decor.update(now / 1000);
+  landmarks.update(now / 1000);
   park.update(now / 1000);
   // Celebración desde que el primero cruza la meta hasta que se vuelve a la sala
   park.celebrate(!!podium || !!net?.standings.some((r) => r.status === 'finished') && net.state?.phase === 'race');
@@ -730,4 +738,4 @@ function advance(draw: boolean) {
 requestAnimationFrame(() => { frame(); requestAnimationFrame(() => document.getElementById('splash')?.remove()); });
 
 // Ganchos para pruebas automáticas (capturas): ?auto=1 conduce con un piloto simple.
-(window as unknown as Record<string, unknown>).__v10 = { car, coach, guide, get easy() { return easy; }, respawn, track, park, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env, menu, get podium() { return podium; }, showPodium(first: Winner[]) { podium = new Podium(env.scene, track, car, first); env.prepare(env.scene); } };
+(window as unknown as Record<string, unknown>).__v10 = { car, look, coach, guide, get easy() { return easy; }, respawn, track, park, freeCam, idealLine, facilities, input, timer, rig, tele, settings, pause, audio, ghost, hud, governor, restartLap, net, remotes, rec, get watchId() { return watchId; }, get coolDown() { return coolDown; }, field, get livery() { return livery; }, get carView() { return carView; }, env, menu, get podium() { return podium; }, showPodium(first: Winner[]) { podium = new Podium(env.scene, track, car, first); env.prepare(env.scene); } };

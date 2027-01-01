@@ -50,7 +50,7 @@ export interface RaceOptions {
 }
 export const MAX_BOTS = 9;
 export const MAX_LAPS = 30;
-export const DEFAULT_OPTIONS: RaceOptions = { track: 'sierra', laps: 5, collisions: true, aids: { abs: true, tc: true, esc: true, autoShift: true, line: true, beginner: true }, bots: 0, difficulty: 'media' };
+export const DEFAULT_OPTIONS: RaceOptions = { track: 'madrid', laps: 5, collisions: true, aids: { abs: true, tc: true, esc: true, autoShift: true, line: true, beginner: true }, bots: 0, difficulty: 'media' };
 
 /** Sala de espera → semáforo y carrera → resultados → sala de espera. */
 export type RoomPhase = 'lobby' | 'race' | 'results';
@@ -256,7 +256,7 @@ export function parseClientMsg(text: string): ClientMsg | null {
     case 'ping': return typeof o.c === 'number' && Number.isFinite(o.c) ? { t: 'ping', c: o.c } : null;
     case 'hello':
       if (typeof o.v !== 'number' || typeof o.room !== 'string' || typeof o.name !== 'string') return null;
-      return { t: 'hello', v: o.v, room: o.room, name: cleanName(o.name), livery: isLivery(o.livery) ? o.livery : null, token: typeof o.token === 'string' ? o.token.slice(0, 64) : null, track: isTrackId(o.track) ? o.track : 'sierra' };
+      return { t: 'hello', v: o.v, room: o.room, name: cleanName(o.name), livery: isLivery(o.livery) ? o.livery : null, token: typeof o.token === 'string' ? o.token.slice(0, 64) : null, track: isTrackId(o.track) ? o.track : DEFAULT_OPTIONS.track };
     case 'profile': return typeof o.name === 'string' && isLivery(o.livery) ? { t: 'profile', name: cleanName(o.name), livery: o.livery } : null;
     case 'ready': return typeof o.on === 'boolean' ? { t: 'ready', on: o.on } : null;
     case 'options': { const options = parseOptions(o.options); return options ? { t: 'options', options } : null; }

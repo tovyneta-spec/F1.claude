@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     browsers.push(b);
     const p = await (await b.newContext({ viewport: { width: 320, height: 180 } })).newPage();
     p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
-    await p.goto(`http://localhost:${PORT}/?auto=1&fast=1&calidad=baja&nombre=${name}&${q}#/sala/AMIGO`);
+    await p.goto(`http://localhost:${PORT}/?pista=sierra&auto=1&fast=1&calidad=baja&nombre=${name}&${q}#/sala/AMIGO`);
     await p.waitForFunction(() => window.__v10?.net?.me && window.__v10.net.clock.synced, null, { timeout: 90000 });
     return p;
   };
@@ -52,12 +52,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(14000);
   await shot(ana, '4-carrera');
   // Dani recarga la página: debe recuperar su coche donde estaba
-  const before = await dani.evaluate(() => ({ id: window.__v10.net.myId, x: window.__v10.car.pos.x, z: window.__v10.car.pos.z }));
+  const before = await dani.evaluate(() => ({ s: window.__v10.track.project(window.__v10.car.pos.x, window.__v10.car.pos.z, { i: 0, s: 0, d: 0, dist: 0 }).s, id: window.__v10.net.myId, x: window.__v10.car.pos.x, z: window.__v10.car.pos.z }));
+  const left = Date.now();
   await dani.reload();
   await dani.waitForFunction(() => window.__v10?.net?.me, null, { timeout: 60000 });
-  const after = await dani.evaluate(() => ({ id: window.__v10.net.myId, racing: window.__v10.net.me.racing, x: window.__v10.car.pos.x, z: window.__v10.car.pos.z }));
-  console.log('reconexión:', JSON.stringify({ before, after }));
-  check('Dani vuelve con su coche tras recargar', after.id === before.id && after.racing && Math.hypot(after.x - before.x, after.z - before.z) < 700);
+  const after = await dani.evaluate(() => ({ s: window.__v10.track.project(window.__v10.car.pos.x, window.__v10.car.pos.z, { i: 0, s: 0, d: 0, dist: 0 }).s, id: window.__v10.net.myId, racing: window.__v10.net.me.racing, x: window.__v10.car.pos.x, z: window.__v10.car.pos.z }));
+  console.log('reconexión:', JSON.stringify({ before, after, segundos: (Date.now() - left) / 1000 }));
+  check('Dani vuelve con su coche tras recargar', after.id === before.id && after.racing && Math.hypot(after.x - before.x, after.z - before.z) < 90 * ((Date.now() - left) / 1000 + 1)); // lo que puede haber avanzado el sustituto
   await T(bea, () => window.__v10.coolDown, 400000 * LAPS);
   await sleep(1500);
   await shot(bea, '5-meta-espectador');
@@ -67,8 +68,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const res = await Promise.all(P.map((p) => p.evaluate(() => window.__v10.net.state.results.map((r) => [r.name, r.laps, r.time && +r.time.toFixed(3), r.best && +r.best.toFixed(3), r.penalty]))));
   console.log('resultado:', JSON.stringify(res[0]));
   check('mismo resultado en los cuatro', res.every((r) => JSON.stringify(r) === JSON.stringify(res[0])));
-  // El tercer puesto no se comprueba: mientras Dani recarga lo lleva un bot, más rápido que Ana
-  check('orden según el ritmo, todos en meta', res[0].map((r) => r[0]).join().startsWith('Bea,Caro,') && res[0].every((r) => r[2] !== null));
+  // Quién gana no se comprueba: estos pilotos no esquivan y un toque cambia el orden
+  const total = res[0].map((r) => r[2] + r[4]);
+  check('todos en meta y en el orden de sus tiempos', res[0].every((r) => r[2] !== null) && total.every((t, k) => !k || t >= total[k - 1]));
   await shot(bea, '6-resultados');
   // Se va la anfitriona: releva otro y puede seguir
   await click(ana, '.lobby .leave');

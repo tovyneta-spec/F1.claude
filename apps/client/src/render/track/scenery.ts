@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Track } from '@v10/track';
-import { terrainRise } from '../trackMesh';
+import { landscapeOf, seaAt, terrainHeight, type Setting } from '../landscape';
 import { crownGeometry, foliageMaterial, IMPOSTOR, impostorMaterial, treeGeometry } from './foliage';
 import { GrassField } from './grass';
 import { fbm } from '../pbr';
@@ -11,7 +11,7 @@ import { clearance, groundY, inPitArea, mergeGeometries, placed, projectPoint, r
 /** Altura del terreno visible en (x, z), coherente con la malla del terreno. */
 export function terrainY(track: Track, x: number, z: number): number {
   const p = projectPoint(track, x, z);
-  return groundY(track, x, z) + terrainRise(p.dist, x, z) - 0.25;
+  return terrainHeight(track, p, x, z, groundY(track, x, z)) - 0.25;
 }
 
 export interface Scenery {
@@ -33,26 +33,28 @@ export function buildScenery(track: Track, density = 1, blocked: (x: number, z: 
     minX = Math.min(minX, track.px[i]); maxX = Math.max(maxX, track.px[i]);
     minZ = Math.min(minZ, track.pz[i]); maxZ = Math.max(maxZ, track.pz[i]);
   }
-  const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+  const look = landscapeOf(track);
   const rand = rng(2025);
   // Árboles altos solo lejos de la pista (plano: «árboles altos solo en zonas lejanas»), en bosquetes.
   const cells = new Map<string, { kind: number; m: THREE.Matrix4 }[]>();
   const M = 650;
   const clump = (x: number, z: number) => Math.sin(x * 0.006 + 1.3) * Math.cos(z * 0.0075 - 0.4) + Math.sin(x * 0.017 + z * 0.013) * 0.5;
   let count = 0;
-  for (let k = 0; k < 40000 && count < 6500 * density; k++) {
+  for (let k = 0; k < 40000 && count < look.amount * density; k++) {
     const x = minX - M + rand() * (maxX - minX + 2 * M), z = minZ - M + rand() * (maxZ - minZ + 2 * M);
-    if (clump(x, z) < 0.15) continue;
+    if (clump(x, z) < look.clumps) continue;
     if (clearance(track, x, z) < 45 || blocked(x, z)) continue;
-    const kind = rand() < 0.6 ? 0 : 1;
+    const y = terrainY(track, x, z);
+    if (look.sea !== null && y < look.sea + 4) continue;
+    const kind = rand() < look.mix ? 0 : 1;
     const sc = 0.8 + rand() * 0.6;
-    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, terrainY(track, x, z), z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28), new THREE.Vector3(sc, sc, sc));
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28), new THREE.Vector3(sc, sc, sc));
     const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key)!.push({ kind, m });
     count++;
   }
-  const lite = density < 1, geos = [treeGeometry(0, lite), treeGeometry(1, lite)], treeMat = foliageMaterial();
+  const lite = density < 1, geos = look.trees.map((k) => treeGeometry(k, lite)), treeMat = foliageMaterial();
   // Impostor: dos planos cruzados, con su mitad de la textura; cada celda, una sola malla
   const impGeos = [0, 1].map((k) => {
     const a = new THREE.PlaneGeometry(IMPOSTOR.w, IMPOSTOR.h); a.translate(0, IMPOSTOR.h / 2, 0);
@@ -60,7 +62,7 @@ export function buildScenery(track: Track, density = 1, blocked: (x: number, z: 
     for (let i = 0; i < uv.count; i++) { uv.setX(i, uv.getX(i) / 2 + k / 2); n.setXYZ(i, 0, 1, 0); }
     return g;
   });
-  const impMat = impostorMaterial(), shadowMat = new THREE.MeshBasicMaterial({ map: impMat.map, alphaTest: 0.35, side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), tone = new THREE.Color();
+  const impMat = impostorMaterial(look.trees, look.land === 'sierra' ? undefined : 0.012), shadowMat = new THREE.MeshBasicMaterial({ map: impMat.map, alphaTest: 0.35, side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), tone = new THREE.Color();
   const chunks: { center: THREE.Vector3; near: THREE.Object3D[]; far: THREE.Object3D[]; shade: THREE.Object3D[] }[] = [];
   for (const [key, list] of cells) {
     const [ix, iz] = key.split(',').map(Number);
@@ -114,7 +116,7 @@ export function buildScenery(track: Track, density = 1, blocked: (x: number, z: 
   tm.receiveShadow = true;
   group.add(tm);
 
-  group.add(buildSierra(cx, cz, Math.hypot(maxX - minX, maxZ - minZ) / 2 + 1500));
+  group.add(buildSierra(look));
 
   const wind = { value: 0 }, grass = density >= 0.5 ? new GrassField(track, density === 1 ? 700 : 260, wind) : null;
   if (grass) group.add(grass.mesh);
@@ -137,20 +139,28 @@ export function buildScenery(track: Track, density = 1, blocked: (x: number, z: 
 }
 
 /** Sierra de fondo: relieve con crestas y barrancos, iluminado por el sol y velado por la distancia. */
-function buildSierra(cx: number, cz: number, r0: number): THREE.Mesh {
-  const seg = 640, rings = 26, W = 512, H = 128, a1 = fbm(W, H, 9, 7, 401, 0.45), a2 = fbm(W, H, 40, 4, 402, 0.5), hs = new Float32Array((seg + 1) * (rings + 1)), pos: number[] = [], col: number[] = [], idx: number[] = [];
+function buildSierra(look: Setting): THREE.Mesh {
+  const { cx, cz } = look, r0 = look.reach + 1500, bearing = Math.atan2(look.dir[1], look.dir[0]);
+  const seg = 640, rings = look.peaks > 1.5 ? 38 : 26, W = 512, H = 128, a1 = fbm(W, H, 9, 7, 401, 0.45), a2 = fbm(W, H, 40, 4, 402, 0.5), hs = new Float32Array((seg + 1) * (rings + 1)), pos: number[] = [], col: number[] = [], idx: number[] = [];
   const at = (f: Float32Array, u: number, v: number) => { const x = u * W, y = v * (H - 1), i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, g = (a: number, b: number) => f[Math.min(H - 1, b) * W + (a % W)]; return (g(i, j) * (1 - fx) + g(i + 1, j) * fx) * (1 - fy) + (g(i, j + 1) * (1 - fx) + g(i + 1, j + 1) * fx) * fy; };
   const ridge = (a: number) => 190 + 130 * Math.sin(a * 3 + 0.7) + 80 * Math.sin(a * 7 + 2.1) + 40 * Math.sin(a * 17);
   for (let j = 0; j <= rings; j++) for (let k = 0; k <= seg; k++) {
     const u = (k % seg) / seg, t = j / rings, n = 1 - Math.abs(at(a1, u, t) * 2 - 1) * 1.7, env = Math.sin(Math.PI * Math.min(1, t * 1.05 + 0.03));
-    hs[j * (seg + 1) + k] = Math.max(0, ridge(u * Math.PI * 2 + t * 1.3) * env * (0.35 + 0.95 * Math.max(0, n)) + (at(a2, u, t) - 0.5) * 95 * env) - 20;
+    const a = u * Math.PI * 2, r = r0 + t * 2600;
+    let y = Math.max(0, ridge(a + t * 1.3) * look.peaks * env * (0.35 + 0.95 * Math.max(0, n)) + (at(a2, u, t) - 0.5) * 95 * env * Math.min(1, look.peaks)) - 20;
+    // Picos altos: aristas y canales finos, para que la nieve no quede lisa
+    if (look.peaks > 1.5) y += (1 - Math.abs(at(a2, u, t) * 2 - 1) * 1.6) * 190 * env * Math.min(1, y / 260);
+    if (look.land === 'isla') { const da = Math.atan2(Math.sin(a - bearing), Math.cos(a - bearing)), cone = Math.hypot(da * 2.1, (t - 0.5) * 2.2); y = y * 0.7 + 760 * Math.pow(Math.max(0, 1 - cone), 1.5) * (0.8 + 0.3 * n); }
+    if (look.sea !== null) { const w = seaAt(look, cx + Math.cos(a) * r, cz + Math.sin(a) * r); y = y * (1 - w) + (look.sea - 30) * w; }
+    hs[j * (seg + 1) + k] = y;
   }
-  const sun = new THREE.Vector3(0.31, 0.41, -0.86).normalize(), n = new THREE.Vector3(), c = new THREE.Color(), haze = HORIZON, wood = new THREE.Color(0x2f4128), dry = new THREE.Color(0x7d7a50), rock = new THREE.Color(0x83796c);
+  const sun = new THREE.Vector3(0.31, 0.41, -0.86).normalize(), n = new THREE.Vector3(), c = new THREE.Color(), haze = HORIZON, wood = new THREE.Color(look.wood), dry = new THREE.Color(look.dry), rock = new THREE.Color(look.rock), snow = new THREE.Color(0.92, 0.95, 1);
   for (let j = 0; j <= rings; j++) for (let k = 0; k <= seg; k++) {
     const a = (k / seg) * Math.PI * 2, t = j / rings, r = r0 + t * 2600, h = (q: number, w: number) => hs[Math.min(rings, Math.max(0, w)) * (seg + 1) + ((q + seg) % seg)];
     const da = (h(k + 1, j) - h(k - 1, j)) / ((r * Math.PI * 4) / seg), dr = (h(k, j + 1) - h(k, j - 1)) / (5200 / rings), y = h(k, j), slope = Math.hypot(da, dr), sp = at(a2, (k % seg) / seg, t);
     n.set(-dr * Math.cos(a) + da * Math.sin(a), 1, -dr * Math.sin(a) - da * Math.cos(a)).normalize();
     c.copy(wood).lerp(dry, THREE.MathUtils.smoothstep(sp + y / 900, 0.45, 0.75)).lerp(rock, THREE.MathUtils.smoothstep(slope + y / 700, 0.55, 1.1));
+    c.lerp(snow, THREE.MathUtils.smoothstep(y + (sp - 0.5) * 420 - Math.max(0, slope - 0.5) * 620, look.snow - 40, look.snow + 50));
     c.multiplyScalar(0.42 + 1.75 * Math.max(0, n.dot(sun)));
     c.lerp(haze, 0.2 + 0.3 * t);
     pos.push(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r); col.push(c.r, c.g, c.b);

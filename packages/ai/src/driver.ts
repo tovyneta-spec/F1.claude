@@ -53,6 +53,8 @@ export class BotDriver {
   private hurry = 1;
   private vLimit = Infinity;
   private profile: Float64Array;
+  /** Lo mismo por el eje de la pista: fuera de la trazada, las curvas son más cerradas. */
+  private middle: Float64Array;
   private readonly grip: number;
   /** Adelantamiento en curso: a quién, por qué lado y hasta cuándo. */
   private pass: { id: number; side: number; until: number } | null = null;
@@ -72,6 +74,7 @@ export class BotDriver {
   constructor(private road: Road, readonly who: BotProfile, readonly difficulty: Difficulty, private rnd: () => number) {
     this.grip = gripForPace(DIFFICULTIES[difficulty].pace + who.pace);
     this.profile = computeSpeedProfile(road.track, road.cfg, this.grip, road.line, false);
+    this.middle = computeSpeedProfile(road.track, road.cfg, this.grip, undefined, false);
   }
 
   /** Vuelta de enfriamiento: despacio y apartado de la trazada. */
@@ -116,11 +119,16 @@ export class BotDriver {
       if (o && road.wrap(o.s - p.s) <= -LEN) this.stats.passes++;
       this.pass = null;
     }
+    // Llega la curva y aún no está en paralelo: desiste y se pone detrás, que dentro no caben los dos
+    if (this.pass && toCorner < 12) {
+      const o = others.find((x) => x.id === this.pass!.id)!;
+      if (road.wrap(o.s - p.s) > LEN * 0.9 && o.v > free * 0.5) this.pass = null;
+    }
     if (ahead && !this.cool && !this.pass) {
       const closing = v - ahead.v, slow = ahead.v < free - 1.5;
       const reach = 5 + v * (0.16 + 0.2 * this.who.attack);
       // En recta, a rebufo; en curva solo si el de delante va claramente más lento
-      if (gap < reach && slow && (closing > 1.2 - this.who.attack || gap < 6) && (toCorner > 45 || ahead.v < free * 0.8)) {
+      if (gap < reach && slow && (closing > 1.2 - this.who.attack || gap < 6) && (toCorner > 45 || ahead.v < free * 0.65)) {
         let best = -1, side = 0;
         for (const k of [1, -1]) {
           const d = ahead.d + k * (SIDE + 0.35);
@@ -185,9 +193,9 @@ export class BotDriver {
     const { road, proj: p } = this, { track } = road;
     track.project(car.pos.x, car.pos.z, p, p.i);
     const v = Math.max(0, car.telemetry.speed);
+    const look = 7 + v * 0.4;
     const rate = (1.2 + v * 0.045) * this.hurry * dt;
     this.shift += clamp(this.want - this.shift, -rate, rate);
-    const look = 7 + v * 0.4;
     const s2 = p.s + look, i2 = track.indexAt(((s2 % track.length) + track.length) % track.length);
     const off = clamp(road.at(road.line.offset, s2) + this.shift, -(track.wR[i2] - 1.1), track.wL[i2] - 1.1);
     const tgt = track.pointAt(s2, off);
@@ -201,6 +209,8 @@ export class BotDriver {
     let vt = this.speedAt(p.s + v * 0.09 - this.late);
     const away = Math.abs(p.d - road.at(road.line.offset, p.s));
     if (vt < 90) vt *= 1 - Math.min(0.22, Math.max(0, away - 0.6) * 0.036);
+    const mid = road.at(this.middle, p.s + v * 0.09);
+    if (mid < vt) vt += (mid - vt) * (this.pass ? 0.75 : this.hurry > 1 ? 1 : clamp((away - 1) / 3, 0, 1));
     if (p.dist > track.width(p.i, p.d) + 0.8) vt = Math.min(vt * 0.8, 45); // por la hierba, con calma
     vt = Math.min(vt * this.ease, Math.max(0, this.vLimit));
     const e = vt - v;

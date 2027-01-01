@@ -8,6 +8,9 @@ import * as THREE from 'three';
 /** Se fija una vez, antes de crear la escena: relieve (alta y media) y doble muestra (alta). */
 export const detail = { relief: true, fine: true };
 
+/** Color del suelo según el paisaje; también se fija antes de crear la escena. `sea`: nivel del mar (por encima, arena). */
+export const ground = { grass: new THREE.Vector3(1, 1, 1), field: new THREE.Vector3(1, 1, 1), crops: 0, sea: -1e4, forest: 1e9 };
+
 const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -189,8 +192,9 @@ export function groundMaterial(kind: Ground, size: number, extra: THREE.MeshStan
   m.userData.pbr = p;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.gMapa = { value: p.map }; sh.uniforms.gRelieve = { value: p.relief }; sh.uniforms.gRuido = { value: macroNoise() };
+    sh.uniforms.gTinte = { value: track ? ground.grass : ground.field }; sh.uniforms.gCampos = { value: ground.crops }; sh.uniforms.gMar = { value: ground.sea }; sh.uniforms.gBosque = { value: ground.forest };
     sh.vertexShader = 'varying vec3 vMundo;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = `uniform sampler2D gMapa, gRelieve, gRuido; varying vec3 vMundo;
+    sh.fragmentShader = `uniform sampler2D gMapa, gRelieve, gRuido; uniform vec3 gTinte; uniform float gCampos, gMar, gBosque; varying vec3 vMundo;
       const mat2 GIRO = mat2(0.7986, 0.6018, -0.6018, 0.7986);
       float gMezcla, gBrillo; vec3 gRel;\n` + sh.fragmentShader
       .replace('#include <map_fragment>', `
@@ -210,6 +214,20 @@ export function groundMaterial(kind: Ground, size: number, extra: THREE.MeshStan
             base *= 1.0 + 0.09 * smoothstep(-0.12, 0.12, sin(vUv.y * 8.0 * 0.5236));
           #else
             base *= mix(vec3(1.0), vec3(1.12, 0.98, 0.8), smoothstep(0.45, 0.65, n2.b));
+            if (gCampos > 0.0) {
+              // Parcelas: trigo, rastrojo, barbecho y algo de verde, con sus lindes y surcos
+              vec2 cp = GIRO * vMundo.xz / vec2(170.0, 105.0) + (n2.rg - 0.5) * 0.3, id = floor(cp), fp = fract(cp);
+              float h = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453);
+              vec3 cultivo = h < 0.42 ? vec3(1.35, 1.25, 1.1) : h < 0.6 ? vec3(0.8, 0.66, 0.95) : h < 0.74 ? vec3(0.52, 0.8, 0.6) : vec3(1.1, 1.06, 1.2);
+              float linde = smoothstep(0.0, 0.025, min(min(fp.x, 1.0 - fp.x) * 1.6, min(fp.y, 1.0 - fp.y)));
+              float surco = 1.0 + 0.1 * sin(dot(GIRO * vMundo.xz, h < 0.5 ? vec2(2.1, 0.0) : vec2(0.0, 2.1))) * (1.0 - smoothstep(40.0, 130.0, length(vViewPosition)));
+              base *= mix(vec3(0.62, 0.72, 0.7), cultivo * surco, linde);
+            }
+          #endif
+          base *= gTinte;
+          #ifndef PISTA
+            base *= mix(vec3(1.0), vec3(0.42, 0.56, 0.5) * (0.65 + 0.7 * n1.r), smoothstep(gBosque, gBosque + 45.0, vMundo.y + (n2.b - 0.5) * 70.0));
+            base = mix(base, vec3(0.56, 0.46, 0.31) * (0.8 + 0.45 * n1.r), smoothstep(gMar + 6.0, gMar + 2.5, vMundo.y + (n1.g - 0.5) * 3.0));
           #endif
         #endif
         #ifdef GRAVA

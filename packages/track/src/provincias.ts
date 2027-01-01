@@ -14,7 +14,9 @@ const COLORS = ['#43a5b6', '#c27a49', '#56a889', '#d59a36', '#dd7157', '#438da5'
 /** Desnivel (m) de cada paisaje respecto a la cota media. Inventado: no es el relieve real. */
 const RELIEF: Record<ProvinceData['land'], number> = { meseta: 5, costa: 8, isla: 12, 'montaña': 14 };
 
-/** Circuitos que se pueden elegir. */
+/** Circuito de quien aún no ha elegido. */
+export const DEFAULT_TRACK = 'madrid';
+/** Circuitos que existen. Sierra 125 ya no está en el selector, pero sigue en ?pista=sierra para las pruebas. */
 export const TRACK_IDS = ['sierra', ...PROVINCES.map((p) => p.id)];
 export const provinceOf = (id: string) => PROVINCES.find((p) => p.id === id);
 export const trackName = (id: string) => provinceOf(id)?.name ?? 'Sierra 125';

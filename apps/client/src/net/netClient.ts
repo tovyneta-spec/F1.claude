@@ -2,6 +2,7 @@ import {
   SnapshotBuffer, decodeState, encodeState, newCarState, FLAG_TELEPORT_MASK, FLAG_COMPOUND_SHIFT, COMPOUNDS,
   PROTOCOL_VERSION, STATE_RATE_HZ, STATE_BYTES, type PlayerInfo, type ServerMsg, type CarState,
   type ChatLine, type ClientMsg, type Handover, type RoomState, type Standing,
+  DEFAULT_OPTIONS,
 } from '@v10/shared';
 import type { Vehicle } from '@v10/physics';
 import { DirectLinks } from './directLinks';
@@ -64,7 +65,7 @@ export class NetClient {
   private readonly tokenKey: string;
   private lostAt = 0;
 
-  constructor(readonly room: string, private name: string, private livery: number | null, private netsimSpec: string | null = null, direct = true, private readonly track = 'sierra') {
+  constructor(readonly room: string, private name: string, private livery: number | null, private netsimSpec: string | null = null, direct = true, private readonly track = DEFAULT_OPTIONS.track) {
     this.tokenKey = `v10club.sala.${room}`;
     this.worker = new Worker(new URL('./net.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (ev: MessageEvent<WorkerOut>) => this.fromWorker(ev.data);

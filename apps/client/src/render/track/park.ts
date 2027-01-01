@@ -30,7 +30,11 @@ const ROOM: Record<string, number> = { reloj: 18, hotel: 40, anillo: 24, 'torre-
 export function buildPark(track: Track, density: number, quality: Quality, crowd: Crowd): Park {
   const group = new THREE.Group(); group.name = 'parque';
   const uTime = { value: 0 };
-  if (track.meta.name !== 'Sierra 125') return { group, blocked: () => false, update() {}, celebrate() {} };
+  if (track.meta.name !== 'Sierra 125') {
+    // El parque es del plano de Sierra; la fiesta del podio, de todos
+    const party = celebration(track, uTime); group.add(party);
+    return { group, blocked: () => false, update(t) { uTime.value = t; }, celebrate(on) { party.visible = on; } };
+  }
   const batch = new Batch(), rand = rng(2210);
   const taken: { x: number; z: number; r: number }[] = [];
   const river = buildRiver(track, group, batch, uTime, density);

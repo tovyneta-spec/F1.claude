@@ -1,4 +1,4 @@
-import { PROVINCES, TRACK_IDS, cornerCount, provinceOf, trackName, trackOutline } from '@v10/track';
+import { PROVINCES, DEFAULT_TRACK, cornerCount, provinceOf, trackName, trackOutline } from '@v10/track';
 import { fmtTime } from './hud';
 import { esc } from './lobby';
 import { MAP, MAP_BOX } from './spainMap.data';
@@ -26,8 +26,8 @@ function record(id: string): string | null {
 /** Selector de circuito: mapa de España con las provincias, lista para quien prefiera leer, y ficha del elegido. */
 export class TrackPicker {
   private readonly root = document.createElement('div');
-  private chosen = 'sierra';
-  private current = 'sierra';
+  private chosen = DEFAULT_TRACK;
+  private current = DEFAULT_TRACK;
   private q = <T extends Element>(s: string) => this.root.querySelector<T>(s)!;
 
   constructor(parent: HTMLElement, private readonly pick: (id: string) => void) {
@@ -47,10 +47,11 @@ export class TrackPicker {
 
   /** `verb`: qué dice el botón de elegir. */
   open(current: string, verb: string) {
-    this.current = this.chosen = current;
+    this.current = current;
+    current = this.chosen = provinceOf(current) ? current : DEFAULT_TRACK;
     if (!this.root.firstChild) this.build();
     this.q('.main').textContent = verb;
-    for (const id of TRACK_IDS) this.root.querySelector(`.tracks [data-id="${id}"] em`)!.textContent = record(id) ?? '';
+    for (const { id } of PROVINCES) this.root.querySelector(`.tracks [data-id="${id}"] em`)!.textContent = record(id) ?? '';
     this.show(current, true);
     this.root.classList.add('show');
     this.q<HTMLButtonElement>('.main').focus();
@@ -67,7 +68,7 @@ export class TrackPicker {
             ${names.map(({ id, name }) => `<path d="${MAP[id]}" data-id="${id}" tabindex="0" role="button" aria-label="${esc(name)}"/>`).join('')}
             ${Object.entries(DOTS).map(([id, [x, y]]) => `<circle cx="${x}" cy="${y}" r="11" data-id="${id}"/><text x="${x + 18}" y="${y + 6}">${trackName(id)}</text>`).join('')}
           </svg></div>
-          <div class="tracks">${[{ id: 'sierra', name: 'Sierra 125' }, ...names].map(({ id, name }) => `<button data-id="${id}"><span>${esc(name)}</span><em></em></button>`).join('')}</div>
+          <div class="tracks">${names.map(({ id, name }) => `<button data-id="${id}"><span>${esc(name)}</span><em></em></button>`).join('')}</div>
           <div class="sheet"></div>
         </div>
         <footer><span class="hint">Mapa: © Instituto Geográfico Nacional, CC BY 4.0</span><button class="act main"></button></footer>

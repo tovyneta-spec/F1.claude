@@ -130,10 +130,15 @@ export class BotField {
     });
   }
 
-  /** Igual que la tecla R del jugador: parado en el centro de la pista, si hay hueco. */
+  /** Igual que la tecla R del jugador: parado en el centro de la pista. En un atasco, en el primer hueco hacia atrás (si no, nadie saldría nunca). */
   private recover(b: Bot, bots: Bot[], others: readonly Outsider[]) {
-    const p = this.track.project(b.car.pos.x, b.car.pos.z, this.tmp), at = this.track.pointAt(p.s, clamp(p.d, -3, 3));
-    for (const o of [...bots.filter((x) => x !== b).map((x) => x.car), ...others]) if (Math.hypot(o.pos.x - at.pos.x, o.pos.z - at.pos.z) < 14) return;
+    const p = this.track.project(b.car.pos.x, b.car.pos.z, this.tmp), rest = [...bots.filter((x) => x !== b).map((x) => x.car), ...others];
+    let at = null;
+    for (let back = 0; back <= 120 && !at; back += 15) {
+      const q = this.track.pointAt((p.s - back + this.track.length) % this.track.length, clamp(p.d, -3, 3));
+      if (rest.every((o) => Math.hypot(o.pos.x - q.pos.x, o.pos.z - q.pos.z) >= 14)) at = q;
+    }
+    if (!at) return;
     b.car.reset(at.pos.x, at.pos.z, at.yaw, this.track);
     b.driver.place(b.car);
     b.teleports++;

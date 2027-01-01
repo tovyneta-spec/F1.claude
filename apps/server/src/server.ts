@@ -4,7 +4,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { WebSocketServer, type WebSocket, type RawData } from 'ws';
 import { DelayQueue, type NetSimConfig, type ServerMsg, parseClientMsg, decodeState, PROTOCOL_VERSION, ROOM_CODE_RE, STATE_BYTES, MSG_STATE } from '@v10/shared';
-import { computeRacingLine, computeSpeedProfile, createCircuit, cutZoneIdealTimes, TRACK_IDS, zoneTimes, type Track } from '@v10/track';
+import { computeRacingLine, computeSpeedProfile, createCircuit, cutZoneIdealTimes, TRACK_IDS, DEFAULT_TRACK, zoneTimes, type Track } from '@v10/track';
 import { carConfig } from '../../../config/car.config';
 import { Room, type Conn, type Member, type RoomContext, type Course } from './room';
 
@@ -60,7 +60,7 @@ export function createGameServer(opts: ServerOptions) {
     }
     return c ?? null;
   }
-  course('sierra');
+  course(opts.track ? 'sierra' : DEFAULT_TRACK);
   const a = carConfig.wheelbase * (1 - carConfig.frontWeight), b = carConfig.wheelbase * carConfig.frontWeight;
   const cx: RoomContext = {
     course, log, now,
@@ -162,7 +162,7 @@ export function createGameServer(opts: ServerOptions) {
   const heart = setInterval(() => { for (const p of sessions) { if (!p.alive) p.ws.terminate(); else { p.alive = false; p.ws.ping(); } } }, HEARTBEAT_MS);
 
   // Construir un circuito ocupa al servidor unas décimas: mejor hecho antes de que alguien lo elija
-  const pending = opts.warm ? TRACK_IDS.filter((id) => id !== 'sierra') : [];
+  const pending = opts.warm ? TRACK_IDS.filter((id) => id !== DEFAULT_TRACK) : [];
   const warmer = pending.length ? setInterval(() => {
     if ([...rooms.values()].some((r) => r.phase === 'race')) return;
     course(pending.pop()!);

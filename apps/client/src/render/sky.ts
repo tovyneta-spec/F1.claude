@@ -4,14 +4,15 @@ import * as THREE from 'three';
  * Cielo de tarde con nubes. Se calcula una vez al arrancar y se guarda en un cubo:
  * dibujarlo luego cuesta lo mismo que una textura.
  */
+/** Color del horizonte: lo fija el paisaje al crear el entorno. */
 export const HORIZON = new THREE.Color(0.62, 0.68, 0.74);
 
-const material = (sun: THREE.Vector3) => new THREE.ShaderMaterial({
+const material = (sun: THREE.Vector3, clear: number) => new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false,
-  uniforms: { sol: { value: sun }, disco: { value: 0 }, horizonte: { value: HORIZON } },
+  uniforms: { sol: { value: sun }, disco: { value: 0 }, horizonte: { value: HORIZON }, claro: { value: clear } },
   vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
-    uniform vec3 sol, horizonte; uniform float disco; varying vec3 vDir;
+    uniform vec3 sol, horizonte; uniform float disco, claro; varying vec3 vDir;
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float ruido(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
       return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -32,7 +33,7 @@ const material = (sun: THREE.Vector3) => new THREE.ShaderMaterial({
         float ci = smoothstep(0.5, 0.86, fbm(q + fbm(q * 1.7) * 0.8)) * 0.42;
         cielo = mix(cielo, vec3(1.02, 0.98, 0.94) * (0.95 + 0.7 * pow(c, 5.0)), ci * lejos);
         // Cúmulos: la luz sale de comparar la densidad hacia el sol
-        float a = cumulo(p), b = cumulo(p + hs), dens = smoothstep(0.53, 0.7, a);
+        float a = cumulo(p), b = cumulo(p + hs), dens = smoothstep(0.53 + claro, 0.7 + claro, a);
         float luz = clamp(0.62 + (a - b) * 3.4, 0.0, 1.0) * (1.0 - 0.45 * smoothstep(0.62, 0.85, a));
         vec3 nube = mix(vec3(0.42, 0.48, 0.58), vec3(1.5, 1.36, 1.18), luz) + vec3(1.4, 0.95, 0.55) * pow(c, 9.0) * (1.0 - dens) * 1.3;
         cielo = mix(cielo, mix(horizonte * 1.08, nube, smoothstep(0.02, 0.2, y)), dens * lejos * 0.95);
@@ -43,8 +44,8 @@ const material = (sun: THREE.Vector3) => new THREE.ShaderMaterial({
     }`,
 });
 
-export function bakeSky(r: THREE.WebGLRenderer, sun: THREE.Vector3, size: number): { background: THREE.Texture; environment: THREE.Texture } {
-  const mat = material(sun), scene = new THREE.Scene(), dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat);
+export function bakeSky(r: THREE.WebGLRenderer, sun: THREE.Vector3, size: number, clear = 0): { background: THREE.Texture; environment: THREE.Texture } {
+  const mat = material(sun, clear), scene = new THREE.Scene(), dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat);
   scene.add(dome);
   const pmrem = new THREE.PMREMGenerator(r), environment = pmrem.fromScene(scene, 0, 0.1, 100).texture;
   mat.uniforms.disco.value = 1;

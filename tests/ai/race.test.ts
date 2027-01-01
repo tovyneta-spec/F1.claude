@@ -101,3 +101,13 @@ test('muy fácil: los bots que se escapan esperan al jugador; en fácil no', () 
   expect(wait).toBeLessThan(420);
   expect(go).toBeGreaterThan(wait * 2);
 });
+
+test('un atasco se deshace: cada coche atascado encuentra un hueco aunque los demás estén pegados', () => {
+  const f = new BotField(track, line, carConfig, seeded(1));
+  for (let k = 0; k < 6; k++) { const p = track.pointAt(1500 + k * 6, (k % 2) * 3 - 1.5); f.add(201 + k, BOTS[k], 'media', { x: p.pos.x, z: p.pos.z, yaw: p.yaw }); }
+  for (const b of f.bots.values()) b.driver.stuck = true;
+  f.step(DT, 20, 20000, [], true);
+  const s = [...f.bots.values()].filter((b) => b.teleports).map((b) => b.driver.proj.s).sort((a, b) => a - b);
+  expect(s.length).toBeGreaterThanOrEqual(5); // el último ya puede tener sitio donde está
+  for (let k = 1; k < s.length; k++) expect(s[k] - s[k - 1]).toBeGreaterThan(13);
+});

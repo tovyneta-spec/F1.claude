@@ -21,7 +21,10 @@ fs.mkdirSync(out, { recursive: true });
       await p.goto(`http://localhost:${PORT}/?pista=${id}&auto=1&calidad=${Q}`);
       const ok = await p.waitForFunction((s) => window.__v10 && window.__v10.simTime !== 0 && window.__v10.timer && window.__v10.car.telemetry.speed > 12 + s, SECS, { timeout: 90000 }).then(() => true, () => false);
       await p.screenshot({ path: `${out}/${id}.jpg`, type: 'jpeg', quality: 85 });
-      const r = ok && await p.evaluate(() => ({ name: window.__v10.track.meta.name, v: Math.round(window.__v10.car.telemetry.speed * 3.6) }));
+      const r = ok && await p.evaluate(() => ({ name: window.__v10.track.meta.name, v: Math.round(window.__v10.car.telemetry.speed * 3.6), paisaje: window.__v10.look.land,
+        // Vértices de casas, molinos y rocas dentro de las barreras (tiene que ser 0)
+        invaden: (() => { const t = window.__v10.track, q = { i: 0, s: 0, d: 0, dist: 0 }; let n = 0; window.__v10.env.scene.getObjectByName('pueblos').geometry.attributes.position.array.forEach((_, k, a) => { if (k % 9) return; t.project(a[k], a[k + 2], q); if (q.dist < (q.d > 0 ? t.barrierL : t.barrierR)[q.i]) n++; }); return n; })() }));
+      if (r && r.invaden) errors.push('adornos dentro de la pista');
       if (!ok || errors.length) bad++;
       console.log(ok && !errors.length ? 'bien ' : 'MAL  ', id, JSON.stringify(r), errors.slice(0, 2).join(' | '));
       await p.close();

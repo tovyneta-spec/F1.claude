@@ -19,30 +19,34 @@ fs.mkdirSync(out, { recursive: true });
   const on = (p, n) => T(p, (x) => window.__v10?.track.meta.name === x && !document.querySelector('#splash'), n);
   const click = (p, s) => p.evaluate((q) => document.querySelector(q).dispatchEvent(new MouseEvent('click', { bubbles: true })), s);
 
-  // Menú: mapa → Madrid
+  // Menú: mapa → Toledo
   const ana = await launch('Ana');
   await ana.goto(`${URL0}?calidad=baja&nombre=Ana`);
-  check('empieza en Sierra 125', await on(ana, 'Sierra 125'));
+  check('sin elegir nada, empieza en Madrid', await on(ana, 'Madrid'));
+  // Quien tenía Sierra 125 guardado pasa a Madrid
+  await ana.evaluate(() => localStorage.setItem('v10club.ajustes.v1', JSON.stringify({ track: 'sierra' }))); await ana.reload();
+  check('Sierra 125 guardado pasa a Madrid', await on(ana, 'Madrid'));
+  check('Sierra 125 no está en el selector', await ana.evaluate(() => { document.querySelector('.go.circuit').click(); const n = document.querySelectorAll('.picker .tracks [data-id]').length, s = !!document.querySelector('.picker [data-id="sierra"]'); document.querySelector('.picker .close').click(); return n === 52 && !s; }));
   await ana.screenshot({ path: `${out}/1-menu.jpg`, type: 'jpeg', quality: 90 });
-  // Un récord guardado en Madrid tiene que verse en el selector, y solo ahí
-  await ana.evaluate(() => localStorage.setItem('v10club.record.Madrid.5100.v1', JSON.stringify({ best: { time: 92.5 }, ghost: null })));
+  // Un récord guardado en Toledo tiene que verse en el selector, y solo ahí
+  await ana.evaluate(() => localStorage.setItem('v10club.record.Toledo.5100.v1', JSON.stringify({ best: { time: 92.5 }, ghost: null })));
   await ana.click('.go.circuit'); await ana.waitForTimeout(500);
-  await ana.click('.picker .spain [data-id="madrid"]');
-  check('ficha de Madrid con su récord', await ana.evaluate(() => /Madrid/.test(document.querySelector('.picker .sheet').textContent) && /1:32\.500/.test(document.querySelector('.picker .sheet').textContent)));
+  await ana.click('.picker .spain [data-id="toledo"]');
+  check('ficha de Toledo con su récord', await ana.evaluate(() => /Toledo/.test(document.querySelector('.picker .sheet').textContent) && /1:32\.500/.test(document.querySelector('.picker .sheet').textContent)));
   await ana.screenshot({ path: `${out}/2-selector.jpg`, type: 'jpeg', quality: 92 });
   await ana.keyboard.press('Escape');
   check('Escape cierra el selector', await ana.evaluate(() => !document.querySelector('.picker').classList.contains('show')));
-  await ana.click('.go.circuit'); await ana.click('.picker .tracks [data-id="madrid"]'); await ana.click('.picker .main');
-  check('carga Madrid', await on(ana, 'Madrid'));
-  check('el menú sigue abierto y lo recuerda', await ana.evaluate(() => /Madrid/.test(document.querySelector('.menu.show .go.circuit').textContent)));
-  await ana.waitForTimeout(600); await ana.screenshot({ path: `${out}/3-menu-madrid.jpg`, type: 'jpeg', quality: 90 });
+  await ana.click('.go.circuit'); await ana.click('.picker .tracks [data-id="toledo"]'); await ana.click('.picker .main');
+  check('carga Toledo', await on(ana, 'Toledo'));
+  check('el menú sigue abierto y lo recuerda', await ana.evaluate(() => /Toledo/.test(document.querySelector('.menu.show .go.circuit').textContent)));
+  await ana.waitForTimeout(600); await ana.screenshot({ path: `${out}/3-menu-toledo.jpg`, type: 'jpeg', quality: 90 });
 
-  // Sala nueva: con Madrid. Bea entra por el enlace y carga Madrid a la primera
+  // Sala nueva: con Toledo. Bea entra por el enlace y carga Toledo a la primera
   await ana.click('.go.create');
-  check('la sala nueva es en Madrid', await T(ana, () => window.__v10?.net?.state?.options.track === 'madrid') && await on(ana, 'Madrid'));
+  check('la sala nueva es en Toledo', await T(ana, () => window.__v10?.net?.state?.options.track === 'toledo') && await on(ana, 'Toledo'));
   const bea = await launch('Bea');
   await bea.goto(ana.url().replace('nombre=Ana', 'nombre=Bea'));
-  check('Bea carga Madrid', await T(bea, () => window.__v10?.net?.me) && await on(bea, 'Madrid'));
+  check('Bea carga Toledo', await T(bea, () => window.__v10?.net?.me) && await on(bea, 'Toledo'));
   check('sin recargar dos veces', bea.loads === 1);
   check('Bea no puede cambiarlo', await bea.evaluate(() => document.querySelector('.lobby .circuit').disabled));
   await click(bea, '.lobby .main');

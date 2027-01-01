@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Track } from '@v10/track';
 import { groundPoint } from '../trackMesh';
 import { rng } from './common';
+import { ground } from '../pbr';
 
 /**
  * Hierba en relieve junto a la pista. Solo existe alrededor de la cámara: un anillo de tramos de 6 m que
@@ -31,14 +32,14 @@ export class GrassField {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('alto', new THREE.Float32BufferAttribute(h, 1)); g.setIndex(idx);
     const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85 });
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uViento = wind;
+      sh.uniforms.uViento = wind; sh.uniforms.uTinte = { value: ground.grass };
       sh.vertexShader = 'attribute float alto; varying float vAlto; varying float vTono; uniform float uViento;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 raiz = instanceMatrix[3].xyz; vAlto = alto; vTono = fract(raiz.x * 7.31 + raiz.z * 3.77);
         transformed *= 1.0 - smoothstep(62.0, 86.0, distance(raiz, cameraPosition));
         transformed.x += sin(uViento * 1.7 + raiz.x * 0.35 + raiz.z * 0.22) * 0.02 * alto * alto;`);
-      sh.fragmentShader = 'varying float vAlto; varying float vTono;\n' + sh.fragmentShader
+      sh.fragmentShader = 'uniform vec3 uTinte; varying float vAlto; varying float vTono;\n' + sh.fragmentShader
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-        .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vec3(0.05, 0.062, 0.022), mix(vec3(0.15, 0.175, 0.062), vec3(0.27, 0.235, 0.12), smoothstep(0.7, 1.0, vTono)), vAlto) * (0.8 + 0.4 * vTono);');
+        .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vec3(0.05, 0.062, 0.022), mix(vec3(0.15, 0.175, 0.062), vec3(0.27, 0.235, 0.12), smoothstep(0.7, 1.0, vTono)), vAlto) * (0.8 + 0.4 * vTono) * uTinte;');
     };
     this.count = per * SLOTS * 2;
     this.mesh = new THREE.InstancedMesh(g, mat, this.count);

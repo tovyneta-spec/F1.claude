@@ -56,7 +56,8 @@ export class Environment {
   private resScale = 1;
   private readonly prepared = new WeakSet<THREE.Material>();
 
-  constructor(container: HTMLElement, readonly quality: Quality = 'alta') {
+  constructor(container: HTMLElement, readonly quality: Quality = 'alta', look?: { haze: [number, number, number]; clear: number }) {
+    if (look) HORIZON.setRGB(...look.haze);
     const r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     r.info.autoReset = false; // se cuenta el fotograma entero (sombras, escena y postproceso)
     this.resScale = RES_SCALE[quality];
@@ -76,7 +77,7 @@ export class Environment {
     this.sunDir.setFromSphericalCoords(1, phi, theta);
 
     // Cielo con nubes, calculado una vez; de él salen también los reflejos y la luz ambiente
-    const sky = bakeSky(r, this.sunDir, quality === 'baja' ? 512 : 1024);
+    const sky = bakeSky(r, this.sunDir, quality === 'baja' ? 512 : 1024, look?.clear);
     this.scene.background = sky.background;
     this.scene.environment = sky.environment;
     this.scene.environmentIntensity = 0.85;

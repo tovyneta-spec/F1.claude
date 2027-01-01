@@ -48,13 +48,18 @@ export function foliageMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Las dos caras de la hoja se iluminan igual y dejan pasar algo de luz a contraluz. */
-function leafy(m: THREE.MeshStandardMaterial) {
+function leafy(m: THREE.MeshStandardMaterial, through = 0.055) {
+  m.userData.contraluz = { value: through };
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader
+    sh.uniforms.uContraluz = m.userData.contraluz;
+    sh.fragmentShader = 'uniform float uContraluz;\n' + sh.fragmentShader
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <opaque_fragment>', `
+        #ifdef LEJANO
+          outgoingLight -= totalSpecular; // en un plano liso, a contraluz, brillaría entero
+        #endif
         #if NUM_DIR_LIGHTS > 0
-          outgoingLight += diffuseColor.rgb * vec3(1.0, 1.05, 0.5) * directionalLights[0].color * 0.055 * pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.0), 3.0);
+          outgoingLight += diffuseColor.rgb * vec3(1.0, 1.05, 0.5) * directionalLights[0].color * uContraluz * pow(max(dot(normalize(vViewPosition), -directionalLights[0].direction), 0.0), 3.0);
         #endif
         #include <opaque_fragment>`);
   };
@@ -93,7 +98,7 @@ export function crownGeometry(cards: number, seed: number, flat = 0.8): THREE.Bu
 }
 
 const cache = new Map<string, THREE.BufferGeometry>();
-/** Árbol con tronco: 0 = pino, 1 = encina. Mide unos 10-11 m. `lite`: la mitad de tarjetas. */
+/** Árbol con tronco: 0 = pino, 1 = encina, 2 = palmera, 3 = pino piñonero, 4 = chopo. Mide unos 10-11 m. `lite`: la mitad de tarjetas. */
 export function treeGeometry(kind: number, lite = false): THREE.BufferGeometry {
   const key = `${kind}${lite}`, hit = cache.get(key); if (hit) return hit;
   const r = rng(kind + 5), parts: THREE.BufferGeometry[] = [];
@@ -108,6 +113,24 @@ export function treeGeometry(kind: number, lite = false): THREE.BufferGeometry {
         parts.push(tint(card(len, len * 0.95, NEEDLE, m, V(Math.cos(a), 0.75, -Math.sin(a)).normalize(), 0.7 + 0.45 * f), 0x7d9a62));
       }
     }
+  } else if (kind === 2) {
+    // Estípite algo curvado y hojas arqueadas, cada una en dos tramos
+    for (let k = 0; k < 4; k++) parts.push(bark(new THREE.CylinderGeometry(0.17 - k * 0.012, 0.2 - k * 0.012, 2.05, 6).translate(0.05 * k * k, 1 + k * 1.95, 0)));
+    const n = lite ? 15 : 24, top = 7.9;
+    for (let k = 0; k < n; k++) {
+      const a = k * 2.39996, up = 0.85 - (k / n) * 1.25 + r() * 0.15, l = 1.9 + r() * 0.35, x1 = Math.cos(up) * l, y1 = Math.sin(up) * l, dn = up - 0.95;
+      for (const [x, y, t, u0, u1, w] of [[x1 / 2, y1 / 2, up, 0.504, 0.75, 1.15], [x1 + (Math.cos(dn) * l) / 2, y1 + (Math.sin(dn) * l) / 2, dn, 0.75, 0.996, 1.05]]) {
+        const m = new THREE.Matrix4().makeTranslation(0.45, top, 0).multiply(new THREE.Matrix4().makeRotationY(a)).multiply(new THREE.Matrix4().makeTranslation(x, y, 0)).multiply(new THREE.Matrix4().makeRotationZ(t)).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2 + 0.25));
+        parts.push(tint(card(l, w, [u0, 0.58, u1, 0.92], m, V(Math.cos(a) * 0.5, 0.85, -Math.sin(a) * 0.5).normalize(), 0.78 + 0.3 * (1 - k / n)), 0x8fae58));
+      }
+    }
+  } else if (kind === 3) {
+    parts.push(bark(new THREE.CylinderGeometry(0.17, 0.33, 6.6, 6).translate(0, 3.3, 0)));
+    for (let k = 0; k < 5; k++) parts.push(bark(new THREE.CylinderGeometry(0.05, 0.13, 3.1, 4).translate(0, 1.5, 0).rotateZ(0.95).rotateY(k * 1.26).translate(0, 5.9, 0)));
+    parts.push(tint(crownGeometry(lite ? 40 : 66, 19, 0.5).scale(3.7, 2.5, 3.7).translate(0, 8.5, 0), 0x6f9048));
+  } else if (kind === 4) {
+    parts.push(bark(new THREE.CylinderGeometry(0.1, 0.26, 3, 5).translate(0, 1.5, 0)));
+    for (let k = 0; k < 4; k++) parts.push(tint(crownGeometry(lite ? 9 : 15, 40 + k).scale(1.25 - Math.abs(k - 1.2) * 0.2, 1.7, 1.25 - Math.abs(k - 1.2) * 0.2).translate(0, 3.1 + k * 2.05, 0), 0x93ab5c));
   } else {
     parts.push(bark(new THREE.CylinderGeometry(0.2, 0.42, 4.2, 6).translate(0, 2.1, 0)));
     for (let k = 0; k < 4; k++) parts.push(bark(new THREE.CylinderGeometry(0.06, 0.17, 3.2, 4).translate(0, 1.6, 0).rotateZ(0.7).rotateY(k * 1.6).translate(0, 3.2, 0)));
@@ -121,14 +144,14 @@ export function treeGeometry(kind: number, lite = false): THREE.BufferGeometry {
  * Impostores: cada árbol visto de lado, dibujado tarjeta a tarjeta con la misma textura
  * (en proyección ortogonal cada tarjeta es un paralelogramo, así que el dibujo es exacto).
  */
-export function impostorMaterial(): THREE.MeshStandardMaterial {
+export function impostorMaterial(kinds: readonly [number, number] = [0, 1], through = 0.055): THREE.MeshStandardMaterial {
   const src = atlasCanvas(), c = document.createElement('canvas'); c.width = 512; c.height = 512;
   const g = c.getContext('2d')!, tmp = document.createElement('canvas'); tmp.width = tmp.height = 64; const tg = tmp.getContext('2d')!;
-  for (const kind of [0, 1]) {
-    const t = treeGeometry(kind), p = t.attributes.position, uv = t.attributes.uv, col = t.attributes.color, tris: { z: number; i: number }[] = [];
+  for (const slot of [0, 1]) {
+    const t = treeGeometry(kinds[slot]), p = t.attributes.position, uv = t.attributes.uv, col = t.attributes.color, tris: { z: number; i: number }[] = [];
     for (let i = 0; i < p.count; i += 3) tris.push({ z: p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2), i });
     tris.sort((a, b) => a.z - b.z);
-    const X = (i: number) => kind * 256 + 128 + p.getX(i) * 27, Y = (i: number) => 508 - p.getY(i) * 45;
+    const X = (i: number) => slot * 256 + 128 + p.getX(i) * 27, Y = (i: number) => 508 - p.getY(i) * 45;
     for (const { i } of tris) {
       const u = [0, 1, 2].map((k) => uv.getX(i + k) * N), v = [0, 1, 2].map((k) => (1 - uv.getY(i + k)) * N), x = [0, 1, 2].map((k) => X(i + k)), y = [0, 1, 2].map((k) => Y(i + k));
       const det = (u[1] - u[0]) * (v[2] - v[0]) - (u[2] - u[0]) * (v[1] - v[0]); if (Math.abs(det) < 1) continue;
@@ -142,11 +165,15 @@ export function impostorMaterial(): THREE.MeshStandardMaterial {
       g.setTransform(A, C, B, D, x[0] - A * u[0] - B * v[0], y[0] - C * u[0] - D * v[0]); g.drawImage(tmp, 0, 0, 64, 64, u0, v0, w, h); g.restore();
     }
   }
-  const im = g.getImageData(0, 0, 512, 512), d = im.data;
-  for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 8) { d[k] = 62; d[k + 1] = 78; d[k + 2] = 40; d[k + 3] = 1; }
-  g.putImageData(im, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return leafy(new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 }));
+  // Los bordes transparentes llevan el color de la hoja. En un lienzo se perdería (lo guarda multiplicado por la opacidad) y de lejos los árboles saldrían blancos
+  const d = new Uint8Array(g.getImageData(0, 0, 512, 512).data);
+  for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 8) { d[k] = 62; d[k + 1] = 78; d[k + 2] = 40; d[k + 3] = 0; }
+  const t = new THREE.DataTexture(d, 512, 512); t.colorSpace = THREE.SRGBColorSpace; t.flipY = true;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  // El plano recibe el sol de lleno, sin las sombras de la copa: se compensa con el color
+  const far = leafy(new THREE.MeshStandardMaterial({ map: t, color: new THREE.Color(0.36, 0.43, 0.4), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 }), through);
+  far.defines = { ...far.defines, LEJANO: '' };
+  return far;
 }
 /** Tamaño (m) del plano del impostor: el dibujo ocupa 256 px a 27 px/m y 508 px a 45 px/m. */
 export const IMPOSTOR = { w: 256 / 27, h: 512 / 45 };

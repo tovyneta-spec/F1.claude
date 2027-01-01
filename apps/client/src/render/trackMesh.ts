@@ -3,6 +3,7 @@ import { Track } from '@v10/track';
 import { newSample } from '@v10/physics';
 import { checkerTexture, curbTexture, wideCurbTexture } from './textures';
 import { groundMaterial, worn } from './pbr';
+import { terrainHeight } from './landscape';
 
 const LIFT = 0.015; // separación visual sobre la superficie física
 
@@ -160,12 +161,6 @@ function gridBoxes(track: Track): THREE.Mesh {
   return m;
 }
 
-/** Altura del terreno lejano (faldas de la sierra): la usan el terreno y la vegetación. */
-export function terrainRise(dist: number, x: number, z: number): number {
-  const far = Math.max(0, dist - 120);
-  return far * far * 0.00012 + Math.sin(x * 0.011) * Math.cos(z * 0.009) * Math.min(1, far / 200) * 6;
-}
-
 /** Terreno alrededor (malla de alturas suavizada a partir de la superficie del circuito). */
 function buildTerrain(track: Track, mat: THREE.Material, step: number): THREE.Mesh {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -184,7 +179,7 @@ function buildTerrain(track: Track, mat: THREE.Material, step: number): THREE.Me
     const x = minX + i * step, z = minZ + j * step;
     track.sample(x, z, smp);
     track.project(x, z, q);
-    h[j * nx + i] = smp.height + terrainRise(q.dist, x, z);
+    h[j * nx + i] = terrainHeight(track, q, x, z, smp.height);
     near[j * nx + i] = q.dist <= track.maxEdge(q.i) + 2 * step ? 1 : 0;
   }
   const raw = h.slice();

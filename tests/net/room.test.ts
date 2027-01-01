@@ -29,7 +29,7 @@ class Client {
       if (m.t === 'error') this.error = m.reason;
     });
     await new Promise<void>((r) => this.ws.once('open', () => r()));
-    this.send({ t: 'hello', v: PROTOCOL_VERSION, room: 'CARRE', name: this.name, livery: 3, token });
+    this.send({ t: 'hello', v: PROTOCOL_VERSION, room: 'CARRE', name: this.name, livery: 3, token, track: 'sierra' });
     await until(() => this.id > 0);
   }
   send(o: unknown) { this.ws.send(JSON.stringify(o)); }
@@ -54,8 +54,8 @@ test('de la sala a los resultados, con reconexión y relevo de anfitrión', asyn
   expect(new Set(ana.state.players.map((p) => p.livery)).size).toBe(3); // todas pedían la 3: no se repite
 
   // Solo manda el anfitrión, y no empieza hasta que todos están listos
-  bea.send({ t: 'options', options: { ...DEFAULT_OPTIONS, laps: 9 } });
-  ana.send({ t: 'options', options: { ...DEFAULT_OPTIONS, laps: 1 } });
+  bea.send({ t: 'options', options: { ...DEFAULT_OPTIONS, track: 'sierra', laps: 9 } });
+  ana.send({ t: 'options', options: { ...DEFAULT_OPTIONS, track: 'sierra', laps: 1 } });
   await until(() => caro.state.options.laps === 1);
   ana.send({ t: 'start' }); await sleep(100);
   expect(ana.state.phase).toBe('lobby');
@@ -104,7 +104,7 @@ test('de la sala a los resultados, con reconexión y relevo de anfitrión', asyn
 test('bots: relleno hasta 10 coches, solo los mueve el anfitrión, y relevo con el coche del ausente', async () => {
   const [ana, bea] = ['Ana', 'Bea'].map((n) => new Client(n));
   await ana.join(); await bea.join();
-  ana.send({ t: 'options', options: { ...DEFAULT_OPTIONS, laps: 1, bots: 9, difficulty: 'dificil' } });
+  ana.send({ t: 'options', options: { ...DEFAULT_OPTIONS, track: 'sierra', laps: 1, bots: 9, difficulty: 'dificil' } });
   await until(() => bea.state.options.bots === 9);
   const bots = bea.state.players.filter((p) => p.bot);
   expect(bots.length).toBe(8); // 2 jugadores + 8 bots = 10
